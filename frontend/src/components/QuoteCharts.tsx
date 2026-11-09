@@ -47,25 +47,27 @@ export function KlineChart({
   period,
   maKey = "",
   selectedTime = "",
+  layout = "compact",
   onPick,
 }: {
   bars: KlineBar[];
   period: "day" | "month";
   maKey?: string;
   selectedTime?: string;
+  layout?: "compact" | "full";
   onPick?: (time: string) => void;
 }) {
   const selectedIndex = selectedTime ? bars.findIndex((bar) => bar.time === selectedTime) : -1;
   const option = useMemo(
-    () => (bars.length ? buildKlineOption(bars, period, parseMaPeriods(maKey), "compact", selectedIndex) : null),
-    [bars, period, maKey, selectedIndex],
+    () => (bars.length ? buildKlineOption(bars, period, parseMaPeriods(maKey), layout, selectedIndex) : null),
+    [bars, period, maKey, layout, selectedIndex],
   );
   const ref = useChart(option, (index) => {
     const bar = bars[index];
     if (bar && onPick) onPick(bar.time);
   });
   if (!option) return <p className="chart-empty">暂无该日K线</p>;
-  return <div className="quote-chart" ref={ref} />;
+  return <div className={layout === "full" ? "quote-chart quote-chart-full" : "quote-chart"} ref={ref} />;
 }
 
 export function BarDetailPanel({ detail, onClose }: { detail: BarDetail; onClose: () => void }) {

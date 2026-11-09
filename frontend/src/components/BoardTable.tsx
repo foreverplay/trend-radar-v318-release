@@ -122,10 +122,12 @@ export default function BoardTable({
   rows,
   emptyText,
   asOf,
+  onOpenHistory,
 }: {
   rows: BoardRow[];
   emptyText: string;
   asOf: string;
+  onOpenHistory?: (row: BoardRow) => void;
 }) {
   const [open, setOpen] = useState<{ row: BoardRow; anchor: HTMLElement } | null>(null);
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
@@ -262,6 +264,11 @@ export default function BoardTable({
                     onClick: (e) => {
                       window.clearTimeout(openTimer.current);
                       cancelClose();
+                      if (onOpenHistory && normalizeStockCode(r.code)) {
+                        setOpen(null);
+                        onOpenHistory(r);
+                        return;
+                      }
                       setOpen({ row: r, anchor: e.currentTarget });
                     },
                   }}

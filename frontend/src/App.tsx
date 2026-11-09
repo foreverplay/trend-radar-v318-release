@@ -8,8 +8,10 @@ import {
 } from "./api";
 import BoardTable from "./components/BoardTable";
 import DividendBoardTable from "./components/DividendBoardTable";
+import StockBoardHistoryPanel from "./components/StockBoardHistoryPanel";
+import { normalizeStockCode } from "./components/CopyCodeButton";
 import ResearchPanel from "./research/ResearchPanel";
-import type { BoardsPayload, DividendBoardsPayload } from "./types";
+import type { BoardRow, BoardsPayload, DividendBoardsPayload } from "./types";
 import {
   BANNER_TEXT,
   DIVIDEND_BANNER_TEXT,
@@ -77,6 +79,8 @@ export default function App() {
   const [tab, setTab] = useState<TabKey>("trend_all");
   const [divTab, setDivTab] = useState<DividendTabKey>("quality");
   const [source, setSource] = useState<string>("");
+  const [stockQuery, setStockQuery] = useState("");
+  const [historyTarget, setHistoryTarget] = useState<{ code: string; name: string } | null>(null);
   const seq = useRef(0);
   const followLatest = useRef(true);
   const divFollowLatest = useRef(true);
@@ -308,24 +312,54 @@ export default function App() {
         </div>
         <div className="hdr-tools">
           {researchActive ? null : growthActive ? (
-            <label className="date-pick">
-              历史日期
-              <select
-                value={selected}
-                disabled={!dateOptions.length}
-                onChange={(e) => {
-                  const day = e.target.value;
-                  const newestDay = datesRef.current[0] || dateOptions[0];
-                  followLatest.current = Boolean(newestDay) && day === newestDay;
-                  setSelected(day);
-                  loadGrowth(day);
+            <>
+              <form
+                className="stock-search"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const code = normalizeStockCode(stockQuery) || stockQuery.trim();
+                  if (!/^\d{6}$/.test(code)) {
+                    setErr("请输入 6 位股票代码");
+                    return;
+                  }
+                  setErr(null);
+                  const hit = Object.values(data?.boards || {})
+                    .flat()
+                    .find((row) => normalizeStockCode(row.code) === code);
+                  setHistoryTarget({ code, name: hit?.name || hit?.stock || "" });
                 }}
               >
-                {dateOptions.map((day) => (
-                  <option key={day} value={day}>{day}</option>
-                ))}
-              </select>
-            </label>
+                <label>
+                  查进榜历史
+                  <input
+                    value={stockQuery}
+                    onChange={(e) => setStockQuery(e.target.value)}
+                    placeholder="股票代码，如 600285"
+                    inputMode="numeric"
+                    maxLength={8}
+                  />
+                </label>
+                <button type="submit">查询</button>
+              </form>
+              <label className="date-pick">
+                历史日期
+                <select
+                  value={selected}
+                  disabled={!dateOptions.length}
+                  onChange={(e) => {
+                    const day = e.target.value;
+                    const newestDay = datesRef.current[0] || dateOptions[0];
+                    followLatest.current = Boolean(newestDay) && day === newestDay;
+                    setSelected(day);
+                    loadGrowth(day);
+                  }}
+                >
+                  {dateOptions.map((day) => (
+                    <option key={day} value={day}>{day}</option>
+                  ))}
+                </select>
+              </label>
+            </>
           ) : (
             <label className="date-pick">
               历史日期
@@ -409,7 +443,16 @@ export default function App() {
         <p className="loading">正在切换日期…</p>
       ) : null}
 
-      {growthActive && data && (
+      {growthActive && historyTarget ? (
+        <StockBoardHistoryPanel
+          code={historyTarget.code}
+          nameHint={historyTarget.name}
+          asOf={chartAsOf || data?.t_date || selected}
+          onClose={() => setHistoryTarget(null)}
+        />
+      ) : null}
+
+      {growthActive && data && !historyTarget && (
         <>
           <nav className="tabs">
             {TABS.map((t) => (
@@ -425,6 +468,11 @@ export default function App() {
           <BoardTable
             rows={data.boards[tab]}
             asOf={chartAsOf || data.t_date || selected}
+            onOpenHistory={(row: BoardRow) => {
+              const code = normalizeStockCode(row.code);
+              if (!code) return;
+              setHistoryTarget({ code, name: row.name || row.stock || "" });
+            }}
             emptyText={
               tab === "mature_entry"
                 ? "今日无满足成熟入场榜的标的。"

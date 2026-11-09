@@ -18,6 +18,7 @@ from boards_loader import (
     load_dividend_by_date,
     load_dividend_latest,
     load_latest,
+    stock_board_history,
 )
 import quote_service
 import research_reader
@@ -107,6 +108,14 @@ def dividend_boards_date(date: str) -> Dict[str, Any]:
         return load_dividend_by_date(date, SAMPLE)
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+@app.get("/api/boards/stock/{code}/history")
+def boards_stock_history(code: str) -> Dict[str, Any]:
+    try:
+        return stock_board_history(code, SAMPLE)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @app.get("/api/boards/{date}")

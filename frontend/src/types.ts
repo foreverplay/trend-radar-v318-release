@@ -163,3 +163,27 @@ export type DividendBoardsPayload = {
   known_gaps?: unknown[];
   source?: string;
 };
+
+export type StockBoardAppearance = {
+  date: string;
+  boards: Array<{
+    board: string;
+    board_label: string;
+    trend_grade?: string;
+    stage?: string;
+    entry_status?: string;
+    maturity?: string;
+    path?: string;
+    trend_gain_pct?: string | number;
+  }>;
+};
+
+export type StockBoardHistory = {
+  code: string;
+  name: string;
+  dates_scanned: number;
+  hit_count: number;
+  appearances: StockBoardAppearance[];
+  board_labels?: Record<string, string>;
+  note?: string;
+};

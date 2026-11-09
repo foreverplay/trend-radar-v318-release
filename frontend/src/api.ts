@@ -6,6 +6,7 @@ import type {
   KlinePayload,
   MetaPayload,
   ReasonPayload,
+  StockBoardHistory,
 } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8765";
@@ -30,6 +31,10 @@ export async function fetchMeta(): Promise<MetaPayload> {
 
 export async function fetchBoardsByDate(date: string): Promise<BoardsPayload> {
   return getJson<BoardsPayload>(`/api/boards/${encodeURIComponent(date)}`);
+}
+
+export async function fetchStockBoardHistory(code: string): Promise<StockBoardHistory> {
+  return getJson<StockBoardHistory>(`/api/boards/stock/${encodeURIComponent(code)}/history`);
 }
 
 export async function fetchLatestBoards(): Promise<BoardsPayload> {

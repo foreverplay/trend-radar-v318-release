@@ -161,6 +161,72 @@ def load_by_date(date: str, sample_root: Optional[Path] = None) -> Dict[str, Any
         return parse_push_markdown(mp.read_text(encoding="utf-8"), t_date=date)
     raise FileNotFoundError(f"No boards for date {date}")
 
+
+BOARD_LABELS = {
+    "mature_entry": "成熟入场榜",
+    "trend_all": "趋势全榜",
+    "watch_pool": "观察池",
+    "extended": "过热延伸",
+}
+
+
+def _norm_code(value: Any) -> str:
+    text = re.sub(r"\D", "", str(value or ""))
+    return text.zfill(6) if text else ""
+
+
+def stock_board_history(code: str, sample_root: Optional[Path] = None) -> Dict[str, Any]:
+    """扫描本地历史榜单 JSON/推送稿，列出该股进入各趋势榜的日期。"""
+    root = sample_root or find_sample_root()
+    needle = _norm_code(code)
+    if len(needle) != 6:
+        raise ValueError("股票代码须为 6 位数字")
+    dates = list_board_dates(root)
+    appearances: List[Dict[str, Any]] = []
+    name = ""
+    for day in dates:
+        try:
+            payload = load_by_date(day, root)
+        except FileNotFoundError:
+            continue
+        boards = payload.get("boards") or {}
+        hit_boards: List[Dict[str, Any]] = []
+        for key, label in BOARD_LABELS.items():
+            rows = boards.get(key) or []
+            for row in rows:
+                if _norm_code(row.get("code") or row.get("stock")) != needle:
+                    continue
+                if not name:
+                    name = str(row.get("name") or "").strip()
+                    if not name:
+                        stock = str(row.get("stock") or "")
+                        m = re.match(r"(.+?)\((\d{6})\)", stock)
+                        name = m.group(1).strip() if m else stock
+                hit_boards.append({
+                    "board": key,
+                    "board_label": label,
+                    "trend_grade": row.get("trend_grade") or row.get("趋势等级"),
+                    "stage": row.get("stage"),
+                    "entry_status": row.get("entry_status") or row.get("入场状态"),
+                    "maturity": row.get("maturity"),
+                    "path": row.get("path"),
+                    "trend_gain_pct": row.get("trend_gain_pct"),
+                })
+                break
+        if hit_boards:
+            appearances.append({"date": day, "boards": hit_boards})
+    appearances.sort(key=lambda item: item["date"], reverse=True)
+    return {
+        "code": needle,
+        "name": name or needle,
+        "dates_scanned": len(dates),
+        "hit_count": len(appearances),
+        "appearances": appearances,
+        "board_labels": BOARD_LABELS,
+        "note": "只统计本地已保存的历史榜单文件。没有文件的交易日不会出现在结果里。",
+    }
+
+
 # ---- Dividend Trend V3.1.9 (additive; Growth boards unchanged) ----
 
 DIVIDEND_SECTION_MAP = {
