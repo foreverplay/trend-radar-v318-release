@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+export PYTHONPATH="$ROOT/backend/trend_breakout:$ROOT/backend/trend_breakout/research_lab${PYTHONPATH:+:$PYTHONPATH}"
+if [[ -n "${RESEARCH_PYTHON:-}" ]]; then
+  PY="$RESEARCH_PYTHON"
+elif [[ -x "$ROOT/.venv/bin/python" ]]; then
+  PY="$ROOT/.venv/bin/python"
+else
+  PY="${PYTHON:-python3}"
+fi
+exec "$PY" -m research_lab.lab.cli "$@"

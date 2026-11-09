@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Optional, Dict, Any, Tuple
@@ -213,6 +214,49 @@ class V318ScoringEngine:
         }
 
 
+def _blank_cell(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, float) and value != value:
+        return True
+    return isinstance(value, str) and value.strip() == ""
+
+
+def _flag_value(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in {"1", "true", "yes"}:
+            return True
+        if text in {"0", "false", "no"}:
+            return False
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    raise ValueError(str(value))
+
+
+def feature_flags(row: Dict[str, Any]) -> Dict[str, bool]:
+    """只接收调用方给出的条件。缺键保持缺键，不用 False 填上。"""
+    flags: Dict[str, bool] = {}
+    blob = row.get("flags_json")
+    if not _blank_cell(blob):
+        parsed = json.loads(blob) if isinstance(blob, str) else blob
+        if not isinstance(parsed, dict):
+            raise ValueError("flags_json 必须是对象")
+        for key, value in parsed.items():
+            if _blank_cell(value):
+                continue
+            flags[str(key)] = _flag_value(value)
+    nested = row.get("flags")
+    if isinstance(nested, dict):
+        for key, value in nested.items():
+            if _blank_cell(value):
+                continue
+            flags[str(key)] = _flag_value(value)
+    return flags
+
+
 def score_feature_row(row: Dict[str, Any]) -> Dict[str, Any]:
     """用生产 grade_trend_v318 与 classify_entry_window 解释一行已给定的特征。
 
@@ -232,6 +276,15 @@ def score_feature_row(row: Dict[str, Any]) -> Dict[str, Any]:
             "ok": False,
             "grade_v318": None,
             "error": "feature_inputs_missing:" + ",".join(missing),
+            "scoring_mode": "v318_feature_row",
+        }
+    try:
+        flags = feature_flags(row)
+    except (ValueError, json.JSONDecodeError) as exc:
+        return {
+            "ok": False,
+            "grade_v318": None,
+            "error": f"bad_flags:{exc}",
             "scoring_mode": "v318_feature_row",
         }
     broken = bool(int(row.get("broken") or 0))
@@ -271,6 +324,7 @@ def score_feature_row(row: Dict[str, Any]) -> Dict[str, Any]:
         "continuity_score": float(row["continuity_score"]),
         "trend_state": str(row["trend_state"]),
         "exit_signal": str(row.get("exit_signal") or "HOLD"),
+        "flags": flags,
         "scoring_mode": "v318_feature_row",
         "evidence_class": "synthetic_feature_inputs_not_strategy_evidence",
     }

@@ -210,6 +210,159 @@ def research_metrics(run_id: str) -> Dict[str, Any]:
     return _research_call(research_reader.metrics, run_id)
 
 
+def _lab():
+    import sys
+    root = Path(__file__).resolve().parents[1] / "trend_breakout"
+    for path in (root, root / "research_lab"):
+        text = str(path)
+        if text not in sys.path:
+            sys.path.insert(0, text)
+
+
+@app.get("/api/research/plan")
+def research_plan() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.plan import plan_status
+    return plan_status()
+
+
+@app.get("/api/research/overview")
+def research_overview() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.executable import overview
+    return overview()
+
+
+@app.get("/api/research/screen")
+def research_screen() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.market_store import SCREEN_FILE
+    if not SCREEN_FILE.is_file():
+        return {"present": False, "rows": [], "message": "还没有选股结果。运行 strategy-lab screen run --date latest。"}
+    payload = json.loads(SCREEN_FILE.read_text(encoding="utf-8"))
+    return payload if isinstance(payload, dict) else {"present": False, "rows": [], "message": "选股文件无法读取。"}
+
+
+@app.get("/api/research/universe/summary")
+def research_universe_summary() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.daily_universe import summary_payload
+    return summary_payload()
+
+
+@app.get("/api/research/optimizer/summary")
+def research_optimizer_summary() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.optimizer_lite import summary_payload as lite_summary
+    return lite_summary()
+
+
+@app.get("/api/research/optimizer/strategy/{strategy_id}")
+def research_optimizer_strategy(strategy_id: str) -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.optimizer_lite import show as lite_show
+    payload = lite_show(strategy_id)
+    if payload.get("present") is False:
+        raise HTTPException(status_code=404, detail=payload.get("reason") or "没有这个策略")
+    return payload
+
+
+@app.get("/api/research/v14/library")
+def research_v14_library(sort: str = "annualized", hold_max: float = 0, min_win: float = 0, min_trades: int = 30, positive: int = 1, grade: str = "any", limit: int = 40) -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.v14_engine import library as v14_library
+    if sort not in {"annualized", "avg_return", "win_rate", "payoff", "drawdown"}:
+        raise HTTPException(status_code=400, detail="排序只接受 annualized、avg_return、win_rate、payoff 或 drawdown")
+    if grade not in {"any", "A", "none"}:
+        raise HTTPException(status_code=400, detail="评级筛选只接受 any、A 或 none")
+    return v14_library(sort, hold_max or None, min_win, min_trades, bool(positive), grade, limit)
+
+
+@app.get("/api/research/v2/report")
+def research_v2_report() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.factory_run import report_payload
+    return report_payload()
+
+
+@app.get("/api/research/v14/summary")
+def research_v14_summary() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.v14_engine import summary_payload as v14_summary
+    return v14_summary()
+
+
+@app.get("/api/research/v14/strategy/{strategy_id}")
+def research_v14_strategy(strategy_id: str) -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.v14_engine import show as v14_show
+    payload = v14_show(strategy_id)
+    if payload.get("present") is False:
+        raise HTTPException(status_code=404, detail=payload.get("reason") or "没有这个策略")
+    return payload
+
+
+@app.get("/api/research/v14/chart")
+def research_v14_chart(strategy_id: str, symbol: str, buy_date: str) -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.v14_engine import chart as v14_chart
+    payload = v14_chart(strategy_id, symbol, buy_date)
+    if payload.get("present") is False:
+        raise HTTPException(status_code=404, detail=payload.get("reason") or "没有这张图的数据")
+    return payload
+
+
+@app.post("/api/research/v14/search")
+def research_v14_search(budget: int = 10000, mode: str = "grid") -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.v14_engine import start_stock_search
+    if budget < 1 or budget > 20000:
+        raise HTTPException(status_code=400, detail="股票搜索预算要在 1 到 20000 之间")
+    if mode not in {"grid", "random", "fast"}:
+        raise HTTPException(status_code=400, detail="mode 只接受 grid、random 或 fast")
+    return start_stock_search(budget, mode)
+
+
+@app.post("/api/research/optimizer/search")
+def research_optimizer_search(budget: int = 100, grade: str = "A_AND_ABOVE") -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.optimizer_lite import start_search
+    if budget < 1 or budget > 300:
+        raise HTTPException(status_code=400, detail="单批数量要在 1 到 300 之间")
+    return start_search(budget, grade)
+
+
+@app.get("/api/research/experiments")
+def research_experiments() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.executable import experiment_board
+    return experiment_board()
+
+
+@app.post("/api/research/screen/run")
+def research_screen_run() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.executable import screen_run
+    payload = screen_run()
+    return {
+        "present": payload.get("present"),
+        "as_of": payload.get("as_of"),
+        "candidate_count": payload.get("candidate_count"),
+        "message": payload.get("message"),
+    }
+
+
+@app.post("/api/research/experiments/{strategy_id}/run")
+def research_experiment_run(strategy_id: str, mode: str = "auto") -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.executable import STRATEGIES, run_strategy
+    if strategy_id not in STRATEGIES:
+        raise HTTPException(status_code=400, detail="只能运行 E01、E13、E14、E15、E16")
+    if mode not in {"auto", "exploratory", "screening"}:
+        raise HTTPException(status_code=400, detail="模式不合法")
+    return run_strategy(strategy_id, mode)
+
+
 @app.post("/api/run/publish")
 def run_publish(as_of: Optional[str] = None) -> Dict[str, Any]:
     """Optional heavy endpoint — disabled by default.

@@ -9,6 +9,7 @@
     body { margin: 0; background: var(--bg); color: var(--text); font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
     main { padding: 1.25rem; }
     h1 { margin: 0 0 .35rem; font-size: 1.5rem; }
+    h2 { margin: 1.4rem 0 .5rem; font-size: 1.1rem; }
     p { line-height: 1.5; }
     .muted { color: var(--muted); }
     .banner, .error { background: #3b2f14; color: #fde68a; border: 1px solid #785c1c; padding: .75rem 1rem; border-radius: 8px; }
@@ -16,113 +17,647 @@
     button { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: .4rem .75rem; cursor: pointer; }
     button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
     .row { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0; }
-    .table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .6rem; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: .7rem .8rem; }
+    .card b { display: block; font-size: 1.05rem; margin-top: .2rem; }
+    .table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); max-height: 70vh; }
     table { width: 100%; border-collapse: collapse; font-size: .85rem; }
     th, td { padding: .45rem .55rem; border-bottom: 1px solid var(--border); white-space: nowrap; text-align: left; }
     th { color: var(--muted); position: sticky; top: 0; background: #152033; }
-    input { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: .35rem .5rem; }
+    tr.pick { cursor: pointer; }
+    tr.pick.active { outline: 2px solid var(--accent); }
+    .chip { font-size: .85rem; }
+    input, select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: .35rem .5rem; }
     pre { white-space: pre-wrap; }
+    .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .8rem; margin: .8rem 0; }
+    .chart-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: .8rem 1rem; }
+    .bars { display: flex; flex-direction: column; gap: .35rem; }
+    .bar { display: grid; grid-template-columns: minmax(7rem, 1.2fr) 2fr auto; gap: .45rem; align-items: center; width: 100%; text-align: left; padding: .25rem .35rem; }
+    .bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .track { display: block; height: 12px; background: #101820; border-radius: 999px; overflow: hidden; }
+    .track i { display: block; height: 100%; background: #3d9a6a; }
+    .bar.down .track i { background: #b55248; }
+    .hist { display: flex; align-items: end; gap: .25rem; height: 140px; margin: .4rem 0; }
+    .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+    .col i { display: block; width: 100%; background: #3d9a6a; border-radius: 4px 4px 0 0; }
+    .col.down i { background: #b55248; }
+    .col em { font-style: normal; color: var(--muted); font-size: .75rem; }
+    .heroes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .8rem; }
+    .hero { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.1rem; }
+    .hero h2 { margin: 0 0 .4rem; }
+    .hero .name { font-size: 1.15rem; font-weight: 650; margin: .2rem 0 .6rem; }
+    details { margin-top: 2rem; }
+    summary { cursor: pointer; color: var(--muted); font-size: 1rem; }
   </style>
 </head>
 <body>
 <main>
   <h1>研究实验室</h1>
-  <p class="muted">这个地址由研究进程直接提供。原来的 5173 榜单页面不会因为刷新出现这里。本页只读结果，没有运行回测按钮。</p>
-  <p class="banner" id="banner">正在读取本进程的 /api/research/status。</p>
-  <div id="precheck"></div>
+  <p class="muted">每笔历史交易单独使用 10 万元。下面的胜率和收益都来自这些独立成交，不是组合账户。</p>
+  <p class="banner" id="banner">正在读取策略结果。</p>
+  <section id="v2"><p class="muted">正在读取 V2 样本外结果。</p></section>
+  <section id="v14"><p class="muted">正在读取股票、ETF 和反向挖掘结果。</p></section>
+  <div id="strategy"></div>
+  <details>
+    <summary>单笔收益榜、胜率榜和上一轮 100 组结果</summary>
+    <section id="answers"></section>
+    <div class="row">
+      <button id="boardReturn" class="active" type="button">平均收益最高</button>
+      <button id="boardWin" type="button">胜率最高</button>
+      <button id="boardMix" type="button">综合优选</button>
+      <button id="boardOos" type="button">样本外表现</button>
+      <button id="optSearch" type="button">启动新一轮组合搜索</button>
+    </div>
+    <div id="board"></div>
+  </details>
+  <details>
+    <summary>研究详情：股票池、每日选股、旧组合账户和运行日志</summary>
+  <p class="muted">旧版组合账户对照大约 12.38%，期末权益大约 112384 元。那是多只股票共用一个账户的结果，不进入上面的独立交易排名。</p>
+  <h2>历史每日股票池</h2>
+  <p class="muted">每个交易日单独重算趋势评级。收益只来自当天 A 级候选的连续账户，不用最后一天的名单回填历史。</p>
+  <div id="universe"><p class="muted">正在读取历史股票池。</p></div>
+  <section class="cards" id="cards"></section>
+  <h2>每日选股</h2>
+  <div class="row">
+    <select id="strategyFilter"><option value="">全部策略</option><option>E01</option><option>E13</option><option>E14</option><option>E16</option></select>
+    <select id="stateFilter"><option value="">全部形态</option></select>
+    <select id="industryFilter"><option value="">全部行业</option></select>
+    <button id="candidateOnly" class="active" type="button">只看筛选通过</button>
+    <button id="exportCsv" type="button">导出 CSV</button>
+    <button id="refreshScreen" type="button">重新计算选股</button>
+  </div>
+  <div id="screen"></div>
+  <div id="stock"></div>
+  <h2>红利 ETF 技术榜</h2>
+  <p class="muted">标记为 DIVIDEND_ETF_TECHNICAL。这不是个股分红质量。</p>
+  <div id="etf"></div>
+  <h2>策略实验</h2>
+  <div id="experiments"></div>
   <h2>运行历史</h2>
   <div id="runs"></div>
   <div id="detail"></div>
+  <h2>V1.0 对照</h2>
+  <div id="plan"></div>
+  </details>
 </main>
 <script>
-const text = (value) => {
-  const raw = value === null || value === undefined || value === "" ? "—" : String(value);
-  return raw.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
-};
-async function readJson(path) {
-  const res = await fetch(path, { cache: "no-store" });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error((body && body.detail) || ("接口返回 " + res.status));
-  return body;
+const text = (value) => value === null || value === undefined || value === "" ? "—" : String(value);
+const pct = (value) => value === null || value === undefined || Number.isNaN(Number(value)) ? "—" : `${(Number(value) * 100).toFixed(2)}%`;
+let screenPayload = null;
+let candidateOnly = true;
+let optimizerPayload = null;
+let boardKey = "avg_net_return";
+let tradeSide = "all";
+let strategyTrades = [];
+let strategyNames = {};
+let currentStrategyId = "";
+let optimizerTimer = null;
+
+const yuan = (value) => value === null || value === undefined || Number.isNaN(Number(value)) ? "—" : `${Number(value).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}元`;
+const statusText = (value) => value === "样本外收益为正" || value === "样本外收益不为正" ? `${value}。这是同一套规则在 2025 年以后的已平仓交易，不是季度开始前冻结的验证。` : text(value);
+
+function cards(overview) {
+  const last = overview.last_backtest;
+  const items = [
+    ["行情日期", overview.as_of],
+    ["价格口径", overview.price_basis],
+    ["样本数量", overview.symbol_count],
+    ["筛选通过", overview.candidate_count],
+    ["市场环境", overview.market_regime],
+    ["正式回测", "关闭"],
+    ["最近回测", last ? `${last.strategy_id} ${last.validity || ""}` : "还没有"],
+    ["最近收益", last ? pct(last.total_return) : "无"],
+    ["最近回撤", last ? pct(last.max_drawdown) : "无"],
+  ];
+  document.getElementById("cards").innerHTML = items.map(([name, value]) => `<div class="card"><span class="muted">${name}</span><b>${text(value)}</b></div>`).join("");
 }
-function table(columns, rows) {
-  if (!rows.length) return "<p class='muted'>没有行。</p>";
-  const head = columns.map((column) => "<th>" + column[0] + "</th>").join("");
-  const body = rows.map((row) => "<tr>" + columns.map((column) => "<td>" + text(column[1](row)) + "</td>").join("") + "</tr>").join("");
-  return "<div class='table-wrap'><table><thead><tr>" + head + "</tr></thead><tbody>" + body + "</tbody></table></div>";
+
+function selectedRows() {
+  const rows = (screenPayload && screenPayload.rows) || [];
+  const strategy = document.getElementById("strategyFilter").value;
+  const state = document.getElementById("stateFilter").value;
+  const industry = document.getElementById("industryFilter").value;
+  return rows.filter((row) => {
+    if (candidateOnly && !row.screening_candidate) return false;
+    if (strategy && !(row.strategies || []).includes(strategy)) return false;
+    if (state && row.entry_state !== state) return false;
+    if (industry && row.industry !== industry) return false;
+    return true;
+  });
 }
-function evidence(run) {
-  if (run.status === "blocked") return run.reason || "这次运行被阻断，没有可展示的收益。";
-  if (run.not_strategy_evidence) return "诊断或合成产物，不是真实策略验证。";
-  if (run.status === "completed") return "正式运行完成。数字只来自该 run 的文件。";
-  return run.reason || "先看状态和缺项，缺文件不显示成 0。";
+
+function fillFilters() {
+  const rows = (screenPayload && screenPayload.rows) || [];
+  const states = [...new Set(rows.map((row) => row.entry_state).filter(Boolean))];
+  const industries = [...new Set(rows.map((row) => row.industry).filter(Boolean))];
+  document.getElementById("stateFilter").innerHTML = `<option value="">全部形态</option>${states.map((item) => `<option>${item}</option>`).join("")}`;
+  document.getElementById("industryFilter").innerHTML = `<option value="">全部行业</option>${industries.map((item) => `<option>${item}</option>`).join("")}`;
 }
-let selected = "";
-let section = "orders";
-let gradeDate = "";
-function renderPrecheck(status) {
-  const root = document.getElementById("precheck");
-  const precheck = status.precheck || {};
-  const tables = precheck.tables || {};
-  const rows = Object.entries(tables).map(([name, row]) => ({ name, ...row }));
-  let html = "<h2>数据覆盖预检</h2><p class='muted'>" + text(status.precheck_message) + "</p>";
-  if (status.precheck_state !== "present") html += "<pre>" + (status.commands || []).map(text).join("\n") + "</pre>";
-  if (precheck.execution_block) html += "<p class='error'>成交阻断：" + text(precheck.execution_block) + "</p>";
-  if (rows.length) {
-    html += table(
-      [["表", (row) => row.name], ["存在", (row) => row.present ? "是" : "否"], ["口径", (row) => row.price_basis], ["行数", (row) => row.rows], ["代码数", (row) => row.symbols], ["最大日期", (row) => row.max_date], ["说明", (row) => row.detail]],
-      rows,
-    );
-  }
-  const bfq = precheck.bfq_daily;
-  if (bfq && bfq.present) html += "<p class='muted'>bfq_daily " + text(bfq.file_count) + " 个文件，source=" + text(bfq.source) + "，adjust=" + JSON.stringify(bfq.adjust ?? "") + "，时间 " + text(bfq.generated_at) + "。" + text(bfq.detail) + " 不作为成交价。</p>";
-  const sample = precheck.kline_sample;
-  if (sample && sample.present) html += "<p class='muted'>kline 抽样 " + text(sample.rows) + " 行。" + text(sample.detail) + " parquet 文件数 " + text(precheck.parquet_daily_files) + "。</p>";
-  root.innerHTML = html;
-}
-async function renderRuns() {
-  const payload = await readJson("/api/research/runs");
-  const runs = payload.runs || [];
-  const root = document.getElementById("runs");
-  if (!runs.length) {
-    root.innerHTML = "<p class='muted'>" + text(payload.message || "没有运行记录。") + "</p>";
+
+function renderScreen() {
+  const root = document.getElementById("screen");
+  if (!screenPayload || !screenPayload.present) {
+    root.innerHTML = `<p class="banner">${text(screenPayload && screenPayload.message || "没有选股结果")}</p>`;
+    document.getElementById("etf").innerHTML = "<p class='muted'>没有红利 ETF 技术榜。</p>";
     return;
   }
-  root.innerHTML = table(
-    [["run_id", (row) => row.run_id], ["状态", (row) => row.status], ["模式", (row) => row.mode || row.result_class], ["代码版本", (row) => row.code_hash], ["说明", evidence]],
-    runs,
-  );
-  root.querySelectorAll("tbody tr").forEach((tr, index) => {
-    tr.style.cursor = "pointer";
-    tr.onclick = () => { selected = runs[index].run_id; renderDetail(); };
+  const rows = selectedRows();
+  const columns = ["rank", "symbol", "name", "industry", "close", "return_20", "return_60", "rs20", "rs60", "industry_rs20", "adx14", "atr_percent", "vol_ratio_20", "amount_ma20", "score", "entry_state", "stop_reference", "strategies"];
+  const head = `<tr>${columns.map((column) => `<th>${column}</th>`).join("")}</tr>`;
+  const body = rows.map((row, index) => `<tr class="pick" data-index="${index}">${columns.map((column) => `<td>${column === "strategies" ? (row.strategies || []).join(",") : column.startsWith("return_") || column === "rs20" || column === "rs60" || column === "industry_rs20" || column === "atr_percent" ? pct(row[column]) : text(row[column])}</td>`).join("")}</tr>`).join("");
+  root.innerHTML = `<p class="muted">${text(screenPayload.message)} 日期 ${text(screenPayload.as_of)}，显示 ${rows.length} 行。</p><div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+  root.querySelectorAll("tr.pick").forEach((tr) => {
+    tr.onclick = () => {
+      const row = rows[Number(tr.dataset.index)];
+      document.getElementById("stock").innerHTML = `<h2>${text(row.symbol)} ${text(row.name)}</h2><pre>${JSON.stringify(row, null, 2)}</pre>`;
+    };
+  });
+  const etf = screenPayload.dividend_etf || [];
+  document.getElementById("etf").innerHTML = etf.length
+    ? `<div class="table-wrap"><table><thead><tr><th>代码</th><th>名称</th><th>收盘</th><th>20日</th><th>60日</th><th>RS60</th><th>技术分</th><th>形态</th><th>标记</th></tr></thead><tbody>${etf.map((row) => `<tr><td>${text(row.symbol)}</td><td>${text(row.name)}</td><td>${text(row.close)}</td><td>${pct(row.return_20)}</td><td>${pct(row.return_60)}</td><td>${pct(row.rs60)}</td><td>${text(row.technical_score)}</td><td>${text(row.entry_state)}</td><td>${text(row.label)}</td></tr>`).join("")}</tbody></table></div>`
+    : "<p class='muted'>红利 ETF 还没有核对通过的不复权行情。</p>";
+}
+
+function renderExperiments(payload) {
+  const rows = payload.strategies || [];
+  document.getElementById("experiments").innerHTML = `<div class="table-wrap"><table><thead><tr><th>实验</th><th>假设</th><th>数据依赖</th><th>状态</th><th>有效性</th><th></th></tr></thead><tbody>${rows.map((row) => `<tr><td>${text(row.strategy_id)} ${text(row.name)}</td><td>${text(row.hypothesis)}</td><td>${text(row.needs)}</td><td>${text(row.status)}</td><td>${text(row.validity)}</td><td><button type="button" data-run="${row.strategy_id}">运行回测</button></td></tr>`).join("")}</tbody></table></div>`;
+  document.querySelectorAll("button[data-run]").forEach((button) => {
+    button.onclick = async () => {
+      button.disabled = true;
+      document.getElementById("banner").textContent = `正在运行 ${button.dataset.run}。收益只会来自完成后的成交文件。`;
+      const response = await fetch(`/api/research/experiments/${button.dataset.run}/run?mode=auto`, { method: "POST" });
+      const body = await response.json();
+      document.getElementById("banner").textContent = body.reason || `${body.strategy_id} ${body.run_status} ${body.validity || ""}`;
+      await load();
+    };
   });
 }
-async function renderDetail() {
-  const root = document.getElementById("detail");
-  if (!selected) { root.innerHTML = ""; return; }
-  const detail = await readJson("/api/research/runs/" + encodeURIComponent(selected));
-  const metrics = await readJson("/api/research/runs/" + encodeURIComponent(selected) + "/metrics");
-  const query = section === "grades" && gradeDate ? "?date=" + encodeURIComponent(gradeDate) : "";
-  const tablePayload = await readJson("/api/research/runs/" + encodeURIComponent(selected) + "/" + section + query);
-  const metricText = metrics.present
-    ? "期末净值 " + text(metrics.metrics.final_equity) + "，总收益 " + text(metrics.metrics.total_return) + "。" + text(metrics.message)
-    : (metrics.message || "没有完成的指标文件，不显示收益。");
-  const buttons = [["grades", "A/A+ 评级"], ["orders", "订单"], ["trades", "成交"], ["positions", "持仓"], ["equity", "净值"]];
-  root.innerHTML = "<h2>" + text(detail.run_id) + "</h2><p class='" + (detail.status === "completed" && !detail.not_strategy_evidence ? "muted" : "error") + "'>" + text(evidence(detail)) + "</p><p class='muted'>" + metricText + "</p><div class='row'>" + buttons.map(([key, label]) => "<button data-section='" + key + "' class='" + (section === key ? "active" : "") + "'>" + label + "</button>").join("") + (section === "grades" ? "<input id='grade-date' placeholder='YYYY-MM-DD' value='" + text(gradeDate).replace("—", "") + "'>" : "") + "</div><p class='muted'>" + text(tablePayload.message) + "</p>" + (tablePayload.present && tablePayload.rows && tablePayload.rows.length ? table(Object.keys(tablePayload.rows[0]).map((key) => [key, (row) => row[key]]), tablePayload.rows) : "<p class='muted'>" + text(tablePayload.message || "没有数据行。") + "</p>");
-  root.querySelectorAll("button[data-section]").forEach((button) => {
-    button.onclick = () => { section = button.dataset.section; renderDetail(); };
+
+function renderRuns(payload) {
+  const runs = payload.runs || [];
+  document.getElementById("runs").innerHTML = `<div class="table-wrap"><table><thead><tr><th>run</th><th>策略</th><th>状态</th><th>有效性</th><th>说明</th></tr></thead><tbody>${runs.map((run) => `<tr class="pick" data-run="${run.run_id}"><td>${text(run.run_id)}</td><td>${text(run.strategy_id)}</td><td>${text(run.status)}</td><td>${text(run.validity)}</td><td>${text(run.reason || (run.validity === "SURVIVORSHIP_BIASED" ? "探索成交，不是全市场无偏收益" : ""))}</td></tr>`).join("")}</tbody></table></div>`;
+  document.querySelectorAll("#runs tr.pick").forEach((tr) => {
+    tr.onclick = () => showRun(tr.dataset.run);
   });
-  const input = document.getElementById("grade-date");
-  if (input) input.onchange = () => { gradeDate = input.value.trim(); renderDetail(); };
 }
-readJson("/api/research/status").then(async (status) => {
-  document.getElementById("banner").textContent = "页面和接口在同一个进程。健康检查是 /api/health。/health 没有这条路由。";
-  renderPrecheck(status);
-  await renderRuns();
-}).catch((error) => {
-  document.getElementById("banner").className = "error";
+
+async function showRun(runId) {
+  const [detail, metrics, trades, equity] = await Promise.all([
+    fetch(`/api/research/runs/${runId}`).then((response) => response.json()),
+    fetch(`/api/research/runs/${runId}/metrics`).then((response) => response.json()),
+    fetch(`/api/research/runs/${runId}/trades?page_size=20`).then((response) => response.json()),
+    fetch(`/api/research/runs/${runId}/equity?page_size=20`).then((response) => response.json()),
+  ]);
+  const numbers = !metrics.present
+    ? text(metrics.message)
+    : Number(metrics.metrics.n_fills) === 0
+      ? "这笔运行没有成交，期末仍是初始资金。页面没有另算收益。"
+      : `期末权益 ${text(metrics.metrics.final_equity)}，收益 ${pct(metrics.metrics.total_return)}，回撤 ${pct(metrics.metrics.max_drawdown)}，成交 ${text(metrics.metrics.n_fills)}。${text(metrics.message)}`;
+  const tradeRows = (trades.rows || []).slice(0, 20);
+  document.getElementById("detail").innerHTML = `<h2>${text(runId)}</h2><p class="${detail.validity === "SURVIVORSHIP_BIASED" ? "banner" : "muted"}">${numbers}</p><p class="muted">${(detail.limitations || []).join(" ")}</p><div class="table-wrap"><table><thead><tr>${tradeRows[0] ? Object.keys(tradeRows[0]).map((key) => `<th>${key}</th>`).join("") : ""}</tr></thead><tbody>${tradeRows.map((row) => `<tr>${Object.values(row).map((value) => `<td>${text(value)}</td>`).join("")}</tr>`).join("")}</tbody></table></div><p class="muted">权益文件 ${equity.present ? equity.total + " 行" : "没有"}。页面不另算曲线。</p>`;
+}
+
+function renderUniverse(payload) {
+  const root = document.getElementById("universe");
+  if (!payload || !payload.present) {
+    root.innerHTML = `<p class="muted">${text((payload && payload.message) || "还没有按历史交易日重算的股票池。")}</p>`;
+    return;
+  }
+  const labels = (payload.labels || []).join("、");
+  const recent = payload.recent || [];
+  const board = payload.leaderboard;
+  const activity = payload.activity;
+  const boardRows = board && board.runs ? board.runs.slice(0, 12) : [];
+  const trades = activity && activity.pairing === "fifo_equal_quantity" ? activity.closed_trades || [] : [];
+  const book = activity && activity.recent_book ? activity.recent_book : [];
+  root.innerHTML = `
+    <p class="${labels.includes("SURVIVORSHIP_BIASED") ? "banner" : "muted"}">${text(labels)}。样本 ${text(payload.symbols)} 只，区间 ${text(payload.start)} 至 ${text(payload.built_through)}，基准 ${text(payload.benchmark)}，配置 ${text(payload.config_version)}。A 级数量最少 ${text(payload.min_count)}，最多 ${text(payload.max_count)}。</p>
+    <p class="muted">${text(payload.message)}</p>
+    <div class="table-wrap"><table><thead><tr><th>交易日</th><th>A级数量</th><th>新进入</th><th>跌出</th></tr></thead><tbody>
+      ${recent.map((row) => `<tr><td>${text(row.trade_date)}</td><td>${text(row.count)}</td><td>${text((row.entered || []).join(" "))}</td><td>${text((row.exited || []).join(" "))}</td></tr>`).join("")}
+    </tbody></table></div>
+    ${board ? `<h2>动态股票池回测</h2><p class="muted">${text(board.message)} 完成 ${text(board.completed)} / ${text(board.tested)}。</p>
+      <div class="table-wrap"><table><thead><tr><th>规则</th><th>卖出</th><th>累计收益</th><th>回撤</th><th>期末权益</th><th>成交笔数</th></tr></thead><tbody>
+        ${boardRows.map((row) => `<tr class="pick" data-run="${text(row.run_id)}"><td>${text(row.entry)}</td><td>${text(row.exit)}</td><td>${pct(row.total_return)}</td><td>${pct(row.max_drawdown)}</td><td>${text(row.final_equity)}</td><td>${text(row.trade_count)}</td></tr>`).join("")}
+      </tbody></table></div>` : `<p class="muted">还没有用每日股票池跑完连续账户。</p>`}
+    ${activity ? `<h2>账户里的买卖</h2><p class="muted">${text(activity.message)} 期末权益 ${text(activity.final_equity)}，累计收益 ${pct(activity.total_return)}。最后持仓 ${text((activity.final_holdings || []).join(" ") || "空仓")}。</p>
+      <div class="table-wrap"><table><thead><tr><th>日期</th><th>买入</th><th>卖出</th><th>持仓</th></tr></thead><tbody>
+        ${book.map((row) => `<tr><td>${text(row.trade_date)}</td><td>${text((row.buys || []).map((item) => `${item.symbol}(${item.grade || "-"})`).join(" "))}</td><td>${text((row.sells || []).map((item) => `${item.symbol}(${item.grade || "-"})`).join(" "))}</td><td>${text((row.holdings || []).join(" "))}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>股票</th><th>买入日</th><th>买入评级</th><th>卖出日</th><th>卖出评级</th><th>盈亏</th></tr></thead><tbody>
+        ${trades.map((row) => `<tr><td>${text(row.symbol)}</td><td>${text(row.buy_date)}</td><td>${text(row.buy_grade)}</td><td>${text(row.sell_date)}</td><td>${text(row.sell_grade)}</td><td>${text(row.net)}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${activity.pairing !== "fifo_equal_quantity" ? `<p class="muted">买卖数量没有配平，页面不编造单笔盈亏。</p>` : ""}` : ""}
+  `;
+  root.querySelectorAll("tr.pick").forEach((row) => {
+    row.onclick = () => showRun(row.dataset.run);
+  });
+}
+
+function answerCard(title, row, emptyText) {
+  if (!row) return `<article class="hero"><h2>${title}</h2><p class="banner">${emptyText}</p></article>`;
+  const band = row.win_rate_low === null || row.win_rate_low === undefined ? "" : `胜率置信区间 ${pct(row.win_rate_low)} 到 ${pct(row.win_rate_high)}。`;
+  const pace = row.avg_holding_sessions ? `<p class="muted">平均持有 ${Number(row.avg_holding_sessions).toFixed(1)} 个交易日，单笔净收益 ${pct(row.avg_net_return)}。卖出后若立刻再用这 10 万元，折算年化 ${pct(row.annualized_reuse)}。下一笔信号通常不会马上出现，所以这不是已经实现的账户年化。</p>` : "";
+  return `<article class="hero"><h2>${title}</h2><p class="name">策略名称：${text(row.strategy_name)}</p><p>买入规则：${text(row.entry_rule)}</p><p>卖出规则：${text(row.exit_rule)}</p><p>筛选：${text(row.filter)}</p>${pace}<div class="cards"><div class="card"><span class="muted">平均胜率</span><b>${pct(row.win_rate)}</b></div><div class="card"><span class="muted">平均单笔净收益</span><b>${pct(row.avg_net_return)}</b></div><div class="card"><span class="muted">平均每笔净利润</span><b>${yuan(row.avg_net_profit)}</b></div><div class="card"><span class="muted">盈亏比</span><b>${row.payoff === null || row.payoff === undefined ? "—" : Number(row.payoff).toFixed(2)}</b></div><div class="card"><span class="muted">完整交易次数</span><b>${text(row.completed_trades)}</b></div><div class="card"><span class="muted">验证状态</span><b>${statusText(row.validation_status)}</b></div></div><p class="muted">${band}数据范围 ${text(row.sample_start)} 至 ${text(row.sample_end)}。每次投入 100000 元。</p><button type="button" data-strategy="${text(row.strategy_id)}">查看买卖和交易明细</button></article>`;
+}
+
+function renderAnswers(payload) {
+  const root = document.getElementById("answers");
+  if (!payload || !payload.present) {
+    root.innerHTML = `<p class="banner">${text((payload && payload.message) || "还没有独立交易结果。")}</p>`;
+    return;
+  }
+  const answers = payload.answers || {};
+  const oos = answers.best_oos || {};
+  const pooled = oos.pooled || {};
+  const ret = answers.best_return;
+  const oosDetail = oos.status === "OK"
+    ? `<p>最近冻结的买入规则：${text(oos.entry_rule)}</p><p>卖出规则：${text(oos.exit_rule)}</p><p>筛选：${text(oos.filter)}</p><div class="cards"><div class="card"><span class="muted">样本外胜率</span><b>${pct(pooled.win_rate)}</b></div><div class="card"><span class="muted">样本外平均净收益</span><b>${pct(pooled.avg_net_return)}</b></div><div class="card"><span class="muted">样本外交易次数</span><b>${text(pooled.completed_trades)}</b></div></div><button type="button" data-strategy="${text(oos.strategy_id)}">查看这套冻结规则</button>`
+    : `<p class="muted">${text(oos.note)}</p>${pooled.completed_trades ? `<p class="muted">冻结规则在后续季度合计 ${text(pooled.completed_trades)} 笔，平均净收益 ${pct(pooled.avg_net_return)}，胜率 ${pct(pooled.win_rate)}。这组结果没有达到合格线，不称为已验证策略。</p>` : ""}`;
+  root.innerHTML = `<p class="muted">${text((payload.labels || []).join("、"))}。${text(payload.message)}</p><div class="heroes">${answerCard("历史最佳买卖策略", ret, "暂无至少 30 笔完整交易的策略")}${answerCard("哪套胜率最高", answers.best_win_rate, "暂无合格策略")}<article class="hero"><h2>哪套在后来的行情里仍然有效</h2><p class="${oos.status === "OK" ? "muted" : "banner"}">${text(oos.message || "暂无合格策略")}</p>${oosDetail}</article></div>${ret && Number(ret.avg_net_return) <= 0 ? `<p class="banner">目前没有平均收益为正的规则。上面只是样本足够的策略里，平均亏损较小的一套。</p>` : ""}`;
+  root.querySelectorAll("button[data-strategy]").forEach((button) => {
+    button.onclick = () => showStrategy(button.dataset.strategy);
+  });
+}
+
+function renderBoard() {
+  const root = document.getElementById("board");
+  const payload = optimizerPayload;
+  if (!payload || !payload.present) {
+    root.innerHTML = "";
+    return;
+  }
+  if (boardKey === "oos") {
+    const quarters = (((payload.answers || {}).best_oos || {}).quarters) || [];
+    root.innerHTML = `<p class="muted">每一行都是该季度开始前冻结的规则，再用该季度的新信号做验证。和全历史排名不是同一件事。</p><div class="table-wrap"><table><thead><tr><th>季度</th><th>策略</th><th>买入</th><th>卖出</th><th>样本外胜率</th><th>样本外平均净收益</th><th>交易次数</th><th>状态</th></tr></thead><tbody>${quarters.map((row) => `<tr class="pick" data-strategy="${text(row.strategy_id)}"><td>${text(row.quarter)}</td><td>${text(row.strategy_id)}</td><td>${text(row.entry_label)}</td><td>${text(row.exit_label)}</td><td>${pct(row.test_win_rate)}</td><td>${pct(row.test_avg_net_return)}</td><td>${text(row.test_trade_count)}</td><td>${row.status === "FROZEN" ? text(row.test_conclusion) : "暂无合格策略"}</td></tr>`).join("")}</tbody></table></div>`;
+  } else {
+    const board = (payload.boards || {})[boardKey] || { status: "NO_QUALIFIED_STRATEGY", message: "暂无合格策略", rows: [] };
+    const rows = board.rows || [];
+    root.innerHTML = `<p class="${board.status === "OK" ? "muted" : "banner"}">${board.status === "OK" ? text(board.message) : "暂无合格策略"}</p><div class="table-wrap"><table><thead><tr><th>排名</th><th>策略名称</th><th>胜率</th><th>平均净收益</th><th>交易次数</th></tr></thead><tbody>${rows.slice(0, 12).map((row) => `<tr class="pick" data-strategy="${text(row.strategy_id)}"><td>${text(row.rank)}</td><td>${text(row.entry_rule)} → ${text(row.exit_rule)}</td><td>${pct(row.win_rate)}</td><td>${pct(row.avg_net_return)}</td><td>${text(row.completed_trades)}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+  root.querySelectorAll("tr.pick").forEach((row) => {
+    if (row.dataset.strategy && row.dataset.strategy !== "—") row.onclick = () => showStrategy(row.dataset.strategy);
+  });
+}
+
+function stockLabel(symbol) {
+  const name = strategyNames[symbol];
+  return name && name !== symbol ? `${name} ${symbol}` : text(symbol);
+}
+
+function renderTrades() {
+  const rows = strategyTrades.filter((row) => tradeSide === "all" ? true : tradeSide === "win" ? Number(row.net) > 0 : Number(row.net) < 0);
+  const box = document.getElementById("trades");
+  if (!box) return;
+  const symbols = [];
+  rows.forEach((row) => { if (!symbols.includes(row.symbol)) symbols.push(row.symbol); });
+  const chips = symbols.map((symbol) => {
+    const mine = rows.filter((row) => row.symbol === symbol);
+    const wins = mine.filter((row) => Number(row.net) > 0).length;
+    return `<button type="button" class="chip" data-symbol="${text(symbol)}">${stockLabel(symbol)} · ${mine.length}笔 · 盈利${wins}</button>`;
+  }).join("");
+  box.innerHTML = `<p>买过 ${symbols.length} 只股票，下面 ${rows.length} 笔。每笔单独使用 100000 元。点一行或上面的股票，看这笔的买卖点。</p><div class="row">${chips}</div><div class="table-wrap"><table><thead><tr><th>股票</th><th>信号日</th><th>买入日</th><th>买入价</th><th>卖出日</th><th>卖出价</th><th>卖出原因</th><th>净利润</th><th>净收益率</th></tr></thead><tbody>${rows.map((row) => `<tr class="pick" data-symbol="${text(row.symbol)}" data-buy="${text(row.buy_date)}"><td>${stockLabel(row.symbol)}</td><td>${text(row.signal_date)}</td><td>${text(row.buy_date)}</td><td>${Number(row.buy_price).toFixed(3)}</td><td>${text(row.sell_date)}</td><td>${Number(row.sell_price).toFixed(3)}</td><td>${text(row.sell_reason)}</td><td>${yuan(row.net)}</td><td>${pct(row.net_return)}</td></tr>`).join("")}</tbody></table></div><div id="chart"></div>`;
+  const open = (symbol, buyDate) => {
+    box.querySelectorAll("tr.pick").forEach((row) => row.classList.toggle("active", row.dataset.symbol === symbol && row.dataset.buy === buyDate));
+    showChart(currentStrategyId, symbol, buyDate);
+  };
+  box.querySelectorAll("tr.pick").forEach((row) => { row.onclick = () => open(row.dataset.symbol, row.dataset.buy); });
+  box.querySelectorAll("button.chip").forEach((button) => {
+    button.onclick = () => {
+      const match = rows.find((row) => row.symbol === button.dataset.symbol);
+      if (match) open(match.symbol, match.buy_date);
+    };
+  });
+  if (rows[0]) open(rows[0].symbol, rows[0].buy_date);
+}
+
+function candleSvg(bars, trade) {
+  const width = 760;
+  const height = 240;
+  const pad = 28;
+  const highs = bars.map((item) => Number(item.high));
+  const lows = bars.map((item) => Number(item.low));
+  const max = Math.max(...highs);
+  const min = Math.min(...lows);
+  const span = max - min || 1;
+  const step = (width - pad * 2) / Math.max(bars.length, 1);
+  const y = (price) => pad + (max - price) / span * (height - pad * 2);
+  const parts = bars.map((bar, index) => {
+    const x = pad + index * step + step / 2;
+    const up = Number(bar.close) >= Number(bar.open);
+    const color = bar.trade_date === trade.buy_date ? "#1f7a4d" : bar.trade_date === trade.sell_date ? "#a33b32" : up ? "#2f6f4e" : "#8a4038";
+    return `<line x1="${x}" y1="${y(bar.high)}" x2="${x}" y2="${y(bar.low)}" stroke="${color}" /><rect x="${x - Math.max(step * 0.3, 1.5)}" y="${y(Math.max(bar.open, bar.close))}" width="${Math.max(step * 0.6, 2)}" height="${Math.max(Math.abs(y(bar.open) - y(bar.close)), 1)}" fill="${color}" />`;
+  }).join("");
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img"><rect width="${width}" height="${height}" fill="#fffdf8"></rect>${parts}<text x="${pad}" y="18" font-size="13">绿线是买入日，红线是卖出日。最高价 ${max.toFixed(3)}，最低价 ${min.toFixed(3)}。净利润 ${yuan(trade.net)}，净收益率 ${pct(trade.net_return)}。持有期最高偏离 ${pct(trade.mfe)}，最低偏离 ${pct(trade.mae)}，相对最高盈利回吐 ${pct(trade.giveback)}。</text></svg>`;
+}
+
+function returnHist(trades) {
+  const values = (trades || []).map((row) => Number(row.net_return)).filter((value) => !Number.isNaN(value));
+  if (!values.length) return "";
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const bins = 10;
+  const step = (max - min) / bins || 0.01;
+  const counts = Array(bins).fill(0);
+  values.forEach((value) => {
+    let index = Math.floor((value - min) / step);
+    if (index >= bins) index = bins - 1;
+    if (index < 0) index = 0;
+    counts[index] += 1;
+  });
+  const peak = Math.max(...counts, 1);
+  const columns = counts.map((count, index) => {
+    const start = min + index * step;
+    const tone = start + step <= 0 ? "down" : "up";
+    return `<div class="col ${tone}"><i style="height:${Math.max(6, count / peak * 100)}%"></i><em>${count}</em></div>`;
+  }).join("");
+  return `<div class="hist">${columns}</div><p class="muted">每笔净收益率分布，从 ${pct(min)} 到 ${pct(max)}。</p>`;
+}
+
+function barList(rows, valueOf, labelOf, format) {
+  const values = rows.map((row) => Number(valueOf(row)) || 0);
+  const max = Math.max(...values.map((value) => Math.abs(value)), 0.0001);
+  return `<div class="bars">${rows.map((row, index) => {
+    const value = values[index];
+    const width = Math.max(2, Math.abs(value) / max * 100);
+    const id = row.strategy_id || "";
+    return `<button type="button" class="bar ${value < 0 ? "down" : "up"}" data-strategy="${text(id)}"><span>${text(labelOf(row))}</span><span class="track"><i style="width:${width}%"></i></span><b>${format(value)}</b></button>`;
+  }).join("")}</div>`;
+}
+
+async function showChart(strategyId, symbol, buyDate) {
+  const box = document.getElementById("chart");
+  if (!box || !strategyId) return;
+  box.textContent = "正在读取这段行情。";
+  const data = await fetch(`/api/research/v14/chart?strategy_id=${encodeURIComponent(strategyId)}&symbol=${encodeURIComponent(symbol)}&buy_date=${encodeURIComponent(buyDate)}`).then((response) => response.json());
+  if (!data.present) {
+    box.textContent = data.detail || data.reason || "这段行情没有读到。";
+    return;
+  }
+  box.innerHTML = candleSvg(data.bars || [], data.trade || {});
+}
+
+async function showStrategy(id, scroll) {
+  if (!id || id === "—") return;
+  currentStrategyId = id;
+  const root = document.getElementById("turnoverDetail") || document.getElementById("strategy");
+  if (!root) return;
+  root.innerHTML = `<p class="muted">正在读取买过的股票和买卖点。</p>`;
+  const url = String(id).startsWith("V") ? `/api/research/v14/strategy/${id}` : `/api/research/optimizer/strategy/${id}`;
+  const data = await fetch(url).then((response) => response.json());
+  if (!data.present && data.detail) {
+    root.innerHTML = `<p class="banner">${text(data.detail)}</p>`;
+    return;
+  }
+  const metrics = data.recomputed || data.metrics || {};
+  const rules = data.rules || {};
+  strategyTrades = data.trades || [];
+  strategyNames = data.names || {};
+  tradeSide = "all";
+  const pace = metrics.avg_holding_sessions ? `平均持有 ${Number(metrics.avg_holding_sessions).toFixed(1)} 个交易日。卖出后若立刻再用这 10 万元，折算年化 ${pct(metrics.annualized_reuse)}。` : "";
+  root.innerHTML = `<h2>买过的股票和每一笔买卖点</h2><p>什么时候买：${text(rules.buy)}</p><p>什么时候卖：${text(rules.sell)}</p><p>历史结果：胜率 ${pct(metrics.win_rate)}，平均单笔净利润 ${yuan(metrics.avg_net_profit)}，平均单笔净收益率 ${pct(metrics.avg_net_return)}，完整交易 ${text(metrics.trade_count)} 笔。${pace}</p><p class="muted">${text((data.labels || []).join("、"))}。验证状态 ${statusText(metrics.validation_status)}</p>${returnHist(strategyTrades)}<div class="row"><button type="button" id="sideAll" class="active">全部</button><button type="button" id="sideWin">只看盈利</button><button type="button" id="sideLoss">只看亏损</button></div><div id="trades"></div>`;
+  document.getElementById("sideAll").onclick = () => { tradeSide = "all"; renderTrades(); };
+  document.getElementById("sideWin").onclick = () => { tradeSide = "win"; renderTrades(); };
+  document.getElementById("sideLoss").onclick = () => { tradeSide = "loss"; renderTrades(); };
+  renderTrades();
+  if (scroll) root.scrollIntoView({ block: "start" });
+}
+
+function pollOptimizer() {
+  if (optimizerTimer) clearInterval(optimizerTimer);
+  let ticks = 0;
+  optimizerTimer = setInterval(async () => {
+    ticks += 1;
+    const payload = await fetch("/api/research/optimizer/summary").then((response) => response.json());
+    optimizerPayload = payload;
+    renderAnswers(payload);
+    renderBoard();
+    if (!payload.running || ticks > 120) {
+      clearInterval(optimizerTimer);
+      optimizerTimer = null;
+      document.getElementById("banner").textContent = payload.message || "搜索结果已更新。";
+    }
+  }, 5000);
+}
+
+let libraryQuery = { sort: "annualized", hold_max: "", min_win: "", min_trades: "30", positive: true, grade: "any" };
+
+function readLibraryForm() {
+  const sort = document.getElementById("libSort");
+  if (!sort) return;
+  libraryQuery = {
+    sort: sort.value,
+    hold_max: document.getElementById("libHold").value,
+    min_win: document.getElementById("libWin").value,
+    min_trades: document.getElementById("libTrades").value || "30",
+    positive: document.getElementById("libPositive").checked,
+    grade: document.getElementById("libGrade").value,
+  };
+}
+
+function libraryForm() {
+  return `<section class="chart-card"><h2>策略库筛选</h2><p id="libraryUniverse" class="banner">正在核对股票池范围。</p><div class="row"><label>排序 <select id="libSort"><option value="annualized">周转年化最高</option><option value="avg_return">单笔收益最高</option><option value="win_rate">胜率最高</option><option value="payoff">盈亏比最高</option><option value="drawdown">单笔最大亏损最小</option></select></label><label>持有不超过 <input id="libHold" type="number" min="1" placeholder="不限" style="width:5rem"> 日</label><label>胜率至少 <input id="libWin" type="number" min="0" max="100" step="1" placeholder="不限" style="width:5rem"> %</label><label>至少 <input id="libTrades" type="number" min="1" value="30" style="width:5rem"> 笔</label><label>评级 <select id="libGrade"><option value="any">不限</option><option value="A">条件里必须有A及以上</option><option value="none">条件里不要评级</option></select></label><label><input id="libPositive" type="checkbox" checked> 只要平均收益为正</label><button type="button" id="libApply">按这些条件筛选</button></div><div class="row"><button type="button" data-preset="annualized">年化最高，不限持有天数</button><button type="button" data-preset="drawdown">收益为正且单笔亏损最小</button><button type="button" data-preset="fast">持有不超过20日且胜率至少55%</button><button type="button" data-preset="win">胜率最高</button><button type="button" data-preset="payoff">盈亏比最高</button></div><p id="libraryNote" class="muted"></p><div id="libraryTable"></div><details><summary>这批股票名单</summary><div id="libraryNames"></div></details></section>`;
+}
+
+function applyLibraryPreset(name) {
+  const presets = {
+    annualized: { sort: "annualized", hold_max: "", min_win: "", positive: true, grade: "any" },
+    drawdown: { sort: "drawdown", hold_max: "", min_win: "", positive: true, grade: "any" },
+    fast: { sort: "annualized", hold_max: "20", min_win: "55", positive: true, grade: "any" },
+    win: { sort: "win_rate", hold_max: "", min_win: "", positive: true, grade: "any" },
+    payoff: { sort: "payoff", hold_max: "", min_win: "", positive: true, grade: "any" },
+  };
+  libraryQuery = Object.assign({ min_trades: document.getElementById("libTrades").value || "30" }, presets[name] || presets.annualized);
+  loadLibrary(true);
+}
+
+async function loadLibrary(openFirst) {
+  const box = document.getElementById("libraryTable");
+  if (!box) return;
+  const hold = document.getElementById("libHold");
+  if (hold) {
+    document.getElementById("libSort").value = libraryQuery.sort;
+    hold.value = libraryQuery.hold_max;
+    document.getElementById("libWin").value = libraryQuery.min_win;
+    document.getElementById("libTrades").value = libraryQuery.min_trades;
+    document.getElementById("libPositive").checked = libraryQuery.positive;
+    document.getElementById("libGrade").value = libraryQuery.grade;
+  }
+  box.textContent = "正在按条件筛选已有策略。";
+  const params = new URLSearchParams({
+    sort: libraryQuery.sort,
+    hold_max: libraryQuery.hold_max || "0",
+    min_win: libraryQuery.min_win === "" ? "0" : String(Number(libraryQuery.min_win) / 100),
+    min_trades: libraryQuery.min_trades || "30",
+    positive: libraryQuery.positive ? "1" : "0",
+    grade: libraryQuery.grade,
+    limit: "40",
+  });
+  const data = await fetch(`/api/research/v14/library?${params}`).then((response) => response.json());
+  const universe = data.universe || {};
+  const note = document.getElementById("libraryUniverse");
+  if (note) note.textContent = universe.note || "";
+  const names = document.getElementById("libraryNames");
+  if (names) names.innerHTML = `<div class="table-wrap"><table><thead><tr><th>股票</th><th>代码</th><th>行业</th></tr></thead><tbody>${(universe.names || []).map((row) => `<tr><td>${text(row.name)}</td><td>${text(row.symbol)}</td><td>${text(row.industry || "—")}</td></tr>`).join("")}</tbody></table></div>`;
+  const libraryNote = document.getElementById("libraryNote");
+  if (libraryNote) libraryNote.textContent = `符合条件 ${text(data.matched)} 套，下面显示 ${text((data.rows || []).length)} 套。${text(data.note)} ${text(data.excluded)}`;
+  box.innerHTML = `<div class="table-wrap"><table><thead><tr><th>买入条件</th><th>卖出</th><th>持有</th><th>胜率</th><th>单笔收益</th><th>周转年化</th><th>盈亏比</th><th>单笔最大亏损</th><th>交易数</th><th>验证</th></tr></thead><tbody>${(data.rows || []).map((row) => `<tr class="pick" data-strategy="${text(row.strategy_id)}"><td>${text(row.buy)}</td><td>${text(row.sell)}</td><td>${row.avg_holding_sessions == null ? "—" : Number(row.avg_holding_sessions).toFixed(0) + "日"}</td><td>${pct(row.win_rate)}</td><td>${pct(row.avg_net_return)}</td><td>${pct(row.annualized_reuse)}</td><td>${row.payoff == null ? "—" : Number(row.payoff).toFixed(2)}</td><td>${pct(row.worst_return)}</td><td>${text(row.trade_count)}</td><td>${statusText(row.validation_status)}</td></tr>`).join("") || `<tr><td colspan="10">这个条件组合下暂无合格策略</td></tr>`}</tbody></table></div>`;
+  box.querySelectorAll("tr.pick").forEach((row) => { row.onclick = () => showStrategy(row.dataset.strategy, true); });
+  if (openFirst && data.rows && data.rows[0]) showStrategy(data.rows[0].strategy_id, true);
+}
+
+function bindLibrary() {
+  const apply = document.getElementById("libApply");
+  if (!apply) return;
+  apply.onclick = () => { readLibraryForm(); loadLibrary(true); };
+  document.querySelectorAll("button[data-preset]").forEach((button) => { button.onclick = () => applyLibraryPreset(button.dataset.preset); });
+  const sort = document.getElementById("libSort");
+  sort.onchange = () => { if (sort.value === "drawdown") document.getElementById("libPositive").checked = true; };
+  loadLibrary(false);
+}
+
+function renderV14(payload) {
+  const root = document.getElementById("v14");
+  if (!root) return;
+  if (!payload || !payload.present) {
+    root.innerHTML = `<p class="banner">${text((payload && payload.message) || "还没有新的股票、ETF 或反向挖掘结果。上面仍是上一轮独立交易结果。")}</p>`;
+    return;
+  }
+  const stock = payload.stock || {};
+  const etf = payload.etf || {};
+  const mined = payload.reverse || {};
+  const progress = payload.progress || {};
+  const cache = payload.etf_cache || {};
+  const fastBoard = (stock.boards || {}).fast || {};
+  const fastRows = fastBoard.rows || [];
+  const fastCard = stock.fast_champion ? answerCard("更高频的高胜率策略", stock.fast_champion, "暂无合格策略") : `<article class="hero"><h2>更高频的高胜率策略</h2><p class="banner">暂无合格策略</p></article>`;
+  const holdRows = fastRows.slice(0, 8).map((row) => ({ strategy_id: row.strategy_id, label: `${Number(row.avg_holding_sessions || 0).toFixed(0)}日`, value: row.avg_net_return }));
+  const etfBars = (etf.rows || []).map((row) => ({ strategy_id: (row.champion || {}).strategy_id, label: `${row.symbol || ""}`, value: (row.champion || {}).avg_net_return }));
+  const quarterBars = ((stock.fast_oos || {}).quarters || []).map((row) => ({ strategy_id: "", label: row.quarter, value: row.test_avg_net_return }));
+  const fastPooled = (stock.fast_oos || {}).pooled || {};
+  const fastPooledText = fastPooled.completed_trades ? `合并 ${text(fastPooled.completed_trades)} 笔，平均净收益 ${pct(fastPooled.avg_net_return)}，胜率 ${pct(fastPooled.win_rate)}。` : "";
+  const cacheText = cache.listed ? `ETF 行情：现货清单 ${text(cache.listed)} 只，其中本地还没有日K的 ${text(cache.missing)} 只，本次已写入 ${text(cache.added)} 只${cache.running ? `，正在拉取 ${text(cache.current)}（${text(cache.done)}/${text(cache.missing)}）` : ""}。退市基金不在这份现货清单里。` : "还没有开始补 ETF 行情。";
+  const etfRows = (etf.rows || []).map((row) => {
+    const champ = row.champion || {};
+    return `<tr class="pick" data-strategy="${text(champ.strategy_id)}"><td>${text(row.symbol)} ${text(row.name)}</td><td>${text(row.category)}</td><td>${text(champ.entry_rule)} → ${text(champ.exit_rule)}</td><td>${pct(champ.avg_net_return)}</td><td>${pct(champ.win_rate)}</td><td>${text(champ.completed_trades)}</td></tr>`;
+  }).join("");
+  const features = (mined.features || []).slice(0, 6).map((item) => `<li>${text(item.text)}，高收益样本出现比例 ${pct(item.high_rate)}，全体样本 ${pct(item.base_rate)}</li>`).join("");
+  const longCard = stock.champion ? answerCard("单笔平均收益最高，持有更久", stock.champion, "暂无合格策略") : "";
+  const etfCard = etf.champion ? answerCard("ETF历史收益冠军", etf.champion, "暂无合格策略") : "";
+  const minedCard = mined.champion ? answerCard("反向挖掘新策略", mined.champion, "暂无合格策略") : "";
+  const searching = progress.running ? `<p class="banner">正在继续排查${progress.mode === "fast" ? "短持有高胜率" : ""}规则，已完成 ${text(progress.done)} / ${text(progress.budget)}。</p>` : "";
+  root.innerHTML = `${searching}${libraryForm()}<div id="turnoverDetail"></div>${fastCard}<section class="chart-card"><h2>按周转年化</h2><p class="muted">这张图只是持有不超过 20 个交易日、胜率至少 55% 的一种看法。上面的筛选可以改成年化最高、单笔亏损最小、胜率或盈亏比。</p><p class="muted">${text(fastBoard.message)} 点一根柱子，展开上面的买卖明细。</p>${fastRows.length ? barList(fastRows, (row) => row.annualized_reuse, (row) => `${Number(row.avg_holding_sessions || 0).toFixed(0)}日 · 胜率 ${pct(row.win_rate)}`, pct) : "<p>暂无合格策略</p>"}</section><div class="charts"><section class="chart-card"><h2>这些短持有规则的单笔净收益</h2><p class="muted">柱子是单笔平均净收益，不是年化。</p>${holdRows.length ? barList(holdRows, (row) => row.value, (row) => row.label, pct) : "<p>暂无合格策略</p>"}</section><section class="chart-card"><h2>ETF 平均净收益</h2><p class="muted">${text(etf.universe_note)}</p>${etfBars.length ? barList(etfBars, (row) => row.value, (row) => row.label, pct) : "<p>还没有 ETF 结果</p>"}</section><section class="chart-card"><h2>高频规则的季度冻结</h2><p class="muted">${text((stock.fast_oos || {}).message || "暂无合格策略")} ${fastPooledText} ${text((stock.fast_oos || {}).note || "")}</p>${quarterBars.length ? barList(quarterBars, (row) => row.value, (row) => row.label, pct) : "<p>还没有分季度结果</p>"}</section></div><p class="muted">${cacheText} ${text((payload.labels || []).join("、"))}</p><details><summary>规则原文、ETF 明细、反向挖掘和持有更久的冠军</summary><div class="heroes">${longCard}${etfCard}${minedCard}</div><h2>ETF策略</h2><p class="muted">${text(etf.rule_note)}</p><div class="table-wrap"><table><thead><tr><th>ETF</th><th>类型</th><th>最优策略</th><th>平均净收益</th><th>胜率</th><th>交易数</th></tr></thead><tbody>${etfRows || `<tr><td colspan="6">还没有 ETF 结果</td></tr>`}</tbody></table></div><h2>高收益交易的共同条件</h2><p class="muted">${text(mined.method)}</p><ul>${features || "<li>还没有反向挖掘结果</li>"}</ul><p>${progress.running ? `正在跑 ${text(progress.mode)}，已完成 ${text(progress.done)} / ${text(progress.budget)}。` : `已保存股票策略 ${text(stock.stored)} 套。`}</p><button id="v14Search" type="button">启动一万组股票搜索</button></details>`;
+  root.querySelectorAll("button[data-strategy], tr.pick").forEach((node) => {
+    const id = node.dataset.strategy;
+    if (id && (id.startsWith("V") || id.startsWith("L"))) node.onclick = () => showStrategy(id, true);
+  });
+  const focus = currentStrategyId || ((stock.fast_champion || {}).strategy_id);
+  if (focus) showStrategy(focus, false);
+  const button = document.getElementById("v14Search");
+  if (button) button.onclick = async () => {
+    document.getElementById("banner").textContent = "正在启动一万组股票搜索。";
+    const body = await fetch("/api/research/v14/search?budget=10000&mode=grid", { method: "POST" }).then((response) => response.json());
+    document.getElementById("banner").textContent = body.message || "搜索状态已返回。";
+    if (body.started || body.running) pollV14();
+  };
+  bindLibrary();
+}
+
+function pollV14() {
+  if (optimizerTimer) clearInterval(optimizerTimer);
+  let ticks = 0;
+  optimizerTimer = setInterval(async () => {
+    ticks += 1;
+    const payload = await fetch("/api/research/v14/summary").then((response) => response.json());
+    renderV14(payload);
+    const caching = payload.etf_cache && payload.etf_cache.running;
+    if ((!payload.running && !caching) || ticks > 400) {
+      clearInterval(optimizerTimer);
+      optimizerTimer = null;
+    }
+  }, 5000);
+}
+
+function renderV2(payload) {
+  const root = document.getElementById("v2");
+  const champion = payload.champion;
+  const title = champion ? `${text(champion.strategy_name)}，2026 测试平均净收益 ${pct(champion.test_avg)}` : text(payload.message || "暂无合格策略");
+  const note = payload.running ? "这一批还在计算，现在不能称为合格策略。" : "训练只用 2024 年信号，2025 年只做验证，2026 年没有参与挑选。";
+  root.innerHTML = `<article class="hero"><h2>V2 样本外结果</h2><p class="banner">${title}</p><p class="muted">${note} 每笔独立 10 万元。当前已完成实验 ${text(payload.experiments || 0)} 组。</p></article>`;
+}
+
+async function load() {
+  const [v14, v2, optimizer, overview, screen, experiments, runs, plan, universe] = await Promise.all([
+    fetch("/api/research/v14/summary").then((response) => response.json()).catch(() => ({ present: false, message: "V1.4 结果没有读到。" })),
+    fetch("/api/research/v2/report").then((response) => response.json()).catch(() => ({ present: false, message: "暂无合格策略" })),
+    fetch("/api/research/optimizer/summary").then((response) => response.json()),
+    fetch("/api/research/overview").then((response) => response.json()),
+    fetch("/api/research/screen").then((response) => response.json()),
+    fetch("/api/research/experiments").then((response) => response.json()),
+    fetch("/api/research/runs").then((response) => response.json()),
+    fetch("/api/research/plan").then((response) => response.json()),
+    fetch("/api/research/universe/summary").then((response) => response.json()),
+  ]);
+  optimizerPayload = optimizer;
+  renderV2(v2);
+  renderV14(v14);
+  if (v14.running || (v14.etf_cache && v14.etf_cache.running)) pollV14();
+  renderAnswers(optimizer);
+  renderBoard();
+  renderUniverse(universe);
+  document.getElementById("banner").textContent = optimizer.running ? "正在搜索新的买卖组合。" : (optimizer.message || overview.message || "研究数据已读取。");
+  cards(overview);
+  screenPayload = screen;
+  fillFilters();
+  renderScreen();
+  renderExperiments(experiments);
+  renderRuns(runs);
+  const planRoot = document.getElementById("plan");
+  planRoot.innerHTML = `<p>${text(plan.summary)}</p><p class="muted">上面的选股和探索回测不依赖这 18 项全部通过。</p>`;
+}
+
+["strategyFilter", "stateFilter", "industryFilter"].forEach((id) => {
+  document.getElementById(id).onchange = renderScreen;
+});
+document.getElementById("candidateOnly").onclick = (event) => {
+  candidateOnly = !candidateOnly;
+  event.target.classList.toggle("active", candidateOnly);
+  renderScreen();
+};
+document.getElementById("exportCsv").onclick = () => {
+  const rows = selectedRows();
+  if (!rows.length) return;
+  const columns = Object.keys(rows[0]);
+  const lines = [columns.join(",")].concat(rows.map((row) => columns.map((column) => JSON.stringify(row[column] ?? "")).join(",")));
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "screen.csv";
+  link.click();
+};
+function setBoard(key, button) {
+  boardKey = key;
+  ["boardReturn", "boardWin", "boardMix", "boardOos"].forEach((id) => document.getElementById(id).classList.remove("active"));
+  button.classList.add("active");
+  renderBoard();
+}
+document.getElementById("boardReturn").onclick = (event) => setBoard("avg_net_return", event.target);
+document.getElementById("boardWin").onclick = (event) => setBoard("win_rate", event.target);
+document.getElementById("boardMix").onclick = (event) => setBoard("composite", event.target);
+document.getElementById("boardOos").onclick = (event) => setBoard("oos", event.target);
+document.getElementById("optSearch").onclick = async () => {
+  document.getElementById("banner").textContent = "正在启动新一轮独立交易搜索。";
+  const body = await fetch("/api/research/optimizer/search?budget=100", { method: "POST" }).then((response) => response.json());
+  document.getElementById("banner").textContent = body.message || (body.started ? "搜索已在后台运行。" : "没有启动新搜索。");
+  if (body.started || body.running) pollOptimizer();
+};
+document.getElementById("refreshScreen").onclick = async () => {
+  document.getElementById("banner").textContent = "正在用已核对的不复权行情重新计算选股。";
+  await fetch("/api/research/screen/run", { method: "POST" });
+  await load();
+};
+load().catch((error) => {
   document.getElementById("banner").textContent = error.message;
 });
 </script>
 </body>
-</html>

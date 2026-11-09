@@ -115,8 +115,9 @@ def limit_pct(board: str, st_status: str, days_listed: Optional[int], mode: str,
     if mode != "diagnostic":
         raise RuleError(
             "正式模式不把单一涨跌幅写成全历史规则。"
-            "上交所交易规则（2026年修订）自2026-07-06施行，同时仍有暂缓实施条文，"
-            "不能倒推成全部历史成交约束。"
+            "上证发〔2026〕41号与深交所2026年4月24日通知自2026-07-06施行，"
+            "上交所通知写明部分条文继续暂缓、实施时间另行通知。"
+            "经纪商转述的主板风险警示股票涨跌幅调整没有写入成交。"
         )
     table = (assumptions or {}).get("price_limit_pct_by_board") or {}
     if board not in table:
@@ -145,3 +146,50 @@ def execution_assumptions_ok(mode: str, assumptions: Optional[Dict[str, Any]]) -
     missing = [key for key in required if not assumptions or key not in assumptions]
     if missing:
         raise RuleError("诊断模式缺少显式假设: " + ",".join(missing))
+
+
+EXCHANGE_RULE_SCHEDULE = (
+    {
+        "rule_id": "sse_trading_rules_2026_revision",
+        "document": "上证发〔2026〕41号",
+        "published": "2026-04-24",
+        "effective_date": "2026-07-06",
+        "replaces": "上证发〔2023〕32号",
+        "venues": ["SSE"],
+        "status": "not_applied",
+        "source": "https://www.sse.com.cn/lawandrules/sselawsrules2025/trade/universal/c/c_20260424_10816492.shtml",
+        "detail": "通知写明自2026-07-06施行，并说明此前暂缓的部分条文继续暂缓，实施时间另行通知。附件原文未入库，成交引擎不使用其中的涨跌幅或申报单位。",
+    },
+    {
+        "rule_id": "szse_trading_rules_2026_revision",
+        "document": None,
+        "published": "2026-04-24",
+        "effective_date": "2026-07-06",
+        "replaces": "深证上〔2023〕98号",
+        "venues": ["SZSE"],
+        "status": "not_applied",
+        "source": "https://www.szse.cn/lawrules/rule/trade/current/t20260424_620190.html",
+        "detail": "深交所通知写明新规则自2026-07-06施行，并废止2023年修订版。本次没有把修订条文改写成可成交参数。",
+    },
+)
+
+
+def rule_schedule() -> Dict[str, Any]:
+    return {
+        "stamp_duty": [
+            {
+                "start": rule.start,
+                "end": rule.end,
+                "rate": rule.rate,
+                "seller_only": rule.seller_only,
+                "status": "verified",
+                "source": rule.source,
+            }
+            for rule in VERIFIED_STAMP_RULES
+        ],
+        "exchange_rules": [dict(item) for item in EXCHANGE_RULE_SCHEDULE],
+        "price_limits": {
+            "status": "not_applied",
+            "detail": "正式模式拒绝用单一涨跌幅覆盖全部历史板块，也不采用未经交易所附件核对的风险警示股票调整。",
+        },
+    }

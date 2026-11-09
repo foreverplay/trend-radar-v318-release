@@ -68,6 +68,12 @@ export default function ResearchPanel() {
   const [metricsNote, setMetricsNote] = useState<string>("");
   const [err, setErr] = useState<string | null>(null);
   const [gradeDate, setGradeDate] = useState("");
+  const [plan, setPlan] = useState<{
+    summary?: string;
+    formal_backtest_allowed?: boolean;
+    items?: { id: string; name: string; state_label: string; note: string }[];
+    experiments?: { experiment_id: string; name: string; delta: string; hypothesis: string }[];
+  } | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -81,6 +87,12 @@ export default function ResearchPanel() {
         setErr(null);
       })
       .catch((error: Error) => setErr(error.message));
+  }, []);
+
+  useEffect(() => {
+    readJson("/api/research/plan")
+      .then((value) => setPlan(value as NonNullable<typeof plan>))
+      .catch(() => setPlan(null));
   }, []);
 
   useEffect(() => {
@@ -163,6 +175,38 @@ export default function ResearchPanel() {
             <p className="empty">
               kline 抽样 {precheck.kline_sample.rows ?? "—"} 行。{precheck.kline_sample.detail} parquet 文件数 {cellText(precheck.parquet_daily_files)}。
             </p>
+          )}
+        </>
+      )}
+
+      {plan?.summary && (
+        <>
+          <h2>V1.0 对照</h2>
+          <p className="empty">{plan.summary}</p>
+          {plan.formal_backtest_allowed === false && <p className="error">正式回测没有放开。实验清单里没有收益。</p>}
+          {!!plan.items?.length && (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>编号</th><th>验收项</th><th>状态</th><th>说明</th></tr></thead>
+                <tbody>
+                  {plan.items.map((item) => (
+                    <tr key={item.id}><td>{item.id}</td><td>{item.name}</td><td>{item.state_label}</td><td>{item.note}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!!plan.experiments?.length && (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>实验</th><th>名称</th><th>相对基线</th><th>假设</th></tr></thead>
+                <tbody>
+                  {plan.experiments.map((item) => (
+                    <tr key={item.experiment_id}><td>{item.experiment_id}</td><td>{item.name}</td><td>{item.delta}</td><td>{item.hypothesis}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}

@@ -36,9 +36,10 @@ def test_research_page_is_served_by_the_api(client):
     page = client.get("/research")
     assert page.status_code == 200
     assert "研究实验室" in page.text
-    assert "/api/research/status" in page.text
+    assert "每日选股" in page.text
+    assert "V1.0 对照" in page.text
+    assert "/api/research/screen" in page.text
     assert "15.31" not in page.text
-    assert "运行回测" not in page.text or "没有运行回测按钮" in page.text
 
 
 def test_empty_root_and_malicious_run_id(client, tmp_path):
@@ -130,3 +131,19 @@ def test_precheck_reports_unproven_and_bfq_declaration(tmp_path):
     text = json.dumps(payload, ensure_ascii=False)
     assert "/secret" not in text
     assert "3609" not in text
+
+
+def test_plan_endpoint_has_no_returns(client):
+    response = client.get("/api/research/plan")
+    assert response.status_code == 200
+    body = response.json()
+    encoded = json.dumps(body, ensure_ascii=False)
+    assert body["formal_backtest_allowed"] is False
+    assert body["counts"]["accepted"] == 0
+    assert len(body["experiments"]) == 12
+    assert "total_return" not in encoded
+    assert "15.31" not in encoded
+    screen = client.get("/api/research/screen")
+    assert screen.status_code == 200
+    assert "present" in screen.json()
+    assert "15.31" not in screen.text

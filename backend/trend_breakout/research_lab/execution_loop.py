@@ -30,6 +30,11 @@ class DataError(RuntimeError):
     pass
 
 
+def _from_record(cls, raw: Dict[str, Any]):
+    names = {item.name for item in cls.__dataclass_fields__.values()}
+    return cls(**{key: raw[key] for key in names if key in raw})
+
+
 @dataclass
 class Position:
     code: str
@@ -37,13 +42,14 @@ class Position:
     avg_cost: float
     open_date: str
     available_date: str
+    stop_price: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "Position":
-        return cls(**raw)
+        return _from_record(cls, raw)
 
 
 @dataclass
@@ -56,13 +62,15 @@ class Pending:
     score: float
     grade: str
     entry_status: str
+    stop_price: Optional[float] = None
+    risk_equity: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "Pending":
-        return cls(**raw)
+        return _from_record(cls, raw)
 
 
 @dataclass
@@ -179,20 +187,37 @@ def _prepare(conn: sqlite3.Connection, config: Dict[str, Any]) -> Dict[str, Any]
         by_code[symbol] = part.set_index("trade_date")
 
     features: Dict[tuple, Dict[str, Any]] = {}
+    explicit: Dict[tuple, Dict[str, Any]] = {}
     if config.get("score_mode") == "v318_feature_row":
         if "v318_feature_inputs" not in tables:
             raise DataError("score_mode=v318_feature_row 但没有 v318_feature_inputs")
         frame = _load_frame(conn, "SELECT * FROM v318_feature_inputs")
         for raw in frame.to_dict("records"):
             features[(raw["symbol"], raw["trade_date"])] = raw
+    if config.get("score_mode") == "explicit_signal":
+        if "strategy_signals" not in tables:
+            raise DataError("score_mode=explicit_signal 但没有 strategy_signals")
+        frame = _load_frame(conn, "SELECT symbol, trade_date, entry, exit_signal, score, stop_price FROM strategy_signals")
+        for raw in frame.to_dict("records"):
+            explicit[(raw["symbol"], raw["trade_date"])] = raw
+    exposure: Dict[str, float] = {}
+    if "exposure_schedule" in tables:
+        frame = _load_frame(conn, "SELECT trade_date, max_exposure FROM exposure_schedule")
+        for raw in frame.to_dict("records"):
+            exposure[str(raw["trade_date"])] = float(raw["max_exposure"])
     return {
         "dates": dates,
         "codes": codes,
         "bars": by_code,
         "status": status,
         "features": features,
+        "explicit_signals": explicit,
+        "exposure": exposure,
         "quality": quality,
         "basis": basis,
+        "_equity_peak": float((config.get("portfolio") or {}).get("initial_capital") or 0),
+        "_last_equity": float((config.get("portfolio") or {}).get("initial_capital") or 0),
+        "_loss_streak": 0,
     }
 
 
@@ -217,8 +242,30 @@ def _bar(bundle: Dict[str, Any], code: str, trade_date: str) -> Optional[pd.Seri
     return frame.loc[trade_date]
 
 
+def _optional_float(value: Any) -> Optional[float]:
+    if value is None or pd.isna(value):
+        return None
+    return float(value)
+
+
 def _score_one(config: Dict[str, Any], bundle: Dict[str, Any], provider: Optional[V318ScoringEngine], code: str, trade_date: str) -> Dict[str, Any]:
     mode = config.get("score_mode", "v318_asof")
+    if mode == "explicit_signal":
+        row = bundle.get("explicit_signals", {}).get((code, trade_date))
+        if row is None:
+            return {"ok": False, "grade_v318": None, "entry_window_v318": None, "error": "signal_missing", "scoring_mode": mode}
+        entry = int(row.get("entry") or 0) == 1
+        return {
+            "ok": True,
+            "grade_v318": "A" if entry else "C",
+            "entry_window_v318": "CONFIRMED" if entry else "NO_ENTRY",
+            "exit_signal": str(row.get("exit_signal") or "HOLD"),
+            "trend_structure_score": float(row.get("score") or 0.0),
+            "stop_price": _optional_float(row.get("stop_price")),
+            "flags": {},
+            "scoring_mode": mode,
+            "evidence_class": "explicit_signal_not_a_v318_grade",
+        }
     if mode == "v318_feature_row":
         row = bundle["features"].get((code, trade_date))
         if row is None:
@@ -251,6 +298,9 @@ def run_execution(
         execution_assumptions_ok(mode, assumptions)
     except RuleError as exc:
         return _blocked(config, db_path, output_dir, run_id, str(exc))
+    portfolio_cfg = config.get("portfolio") or {}
+    if portfolio_cfg.get("allow_short") or portfolio_cfg.get("allow_leverage"):
+        return _blocked(config, db_path, output_dir, run_id, "默认不允许做空或杠杆")
 
     conn = _connect(db_path)
     try:
@@ -293,10 +343,22 @@ def run_execution(
             [item for item in due if item.side == "BUY"],
             key=lambda item: (-item.score, item.code),
         )
+        before_sells = len(trades)
         cash = _execute_list(
             sells, "SELL", trade_date, bundle, positions, orders, trades, quality,
             cash, mode, assumptions, dates, portfolio, slippage,
         )
+        for trade in trades[before_sells:]:
+            if trade.get("side") != "SELL":
+                continue
+            cost_basis = trade.get("cost_basis")
+            proceeds = float(trade.get("amount") or 0) - float(trade.get("commission") or 0) - float(trade.get("stamp_tax") or 0)
+            if cost_basis is None:
+                continue
+            if proceeds < float(cost_basis):
+                bundle["_loss_streak"] = int(bundle.get("_loss_streak") or 0) + 1
+            else:
+                bundle["_loss_streak"] = 0
         cash = _execute_list(
             buys, "BUY", trade_date, bundle, positions, orders, trades, quality,
             cash, mode, assumptions, dates, portfolio, slippage,
@@ -321,6 +383,8 @@ def run_execution(
                 "open_date": pos.open_date,
             })
         total = cash + market_value
+        bundle["_last_equity"] = total
+        bundle["_equity_peak"] = max(float(bundle.get("_equity_peak") or total), total)
         prev = equity_rows[-1]["total_equity"] if equity_rows else float(portfolio["initial_capital"])
         equity_rows.append({
             "date": trade_date,
@@ -343,8 +407,42 @@ def run_execution(
                     "detail": "uncomputable",
                     "error": scored.get("error"),
                 })
+        for code, pos in positions.items():
+            bar = _bar(bundle, code, trade_date)
+            if pos.stop_price is None or bar is None:
+                continue
+            if float(bar["low"]) <= float(pos.stop_price):
+                scored = dict(scores.get(code) or {})
+                scored["ok"] = True
+                scored["exit_signal"] = "ATR_STOP"
+                scored.setdefault("grade_v318", None)
+                scored.setdefault("entry_window_v318", None)
+                scores[code] = scored
+        target = exit_cfg.get("profit_target_pct")
+        if target is not None:
+            for code, pos in positions.items():
+                bar = _bar(bundle, code, trade_date)
+                if bar is None or float(pos.avg_cost) <= 0:
+                    continue
+                if float(bar["close"]) < float(pos.avg_cost) * (1.0 + float(target)):
+                    continue
+                scored = dict(scores.get(code) or {})
+                if str(scored.get("exit_signal") or "") in {"ATR_STOP", "EXIT", "TAKE_PROFIT"}:
+                    continue
+                scored["ok"] = True
+                scored["exit_signal"] = "TAKE_PROFIT"
+                scored.setdefault("grade_v318", None)
+                scored.setdefault("entry_window_v318", None)
+                scores[code] = scored
+        if config.get("score_mode") == "explicit_signal":
+            for code, pos in positions.items():
+                updated = _optional_float((scores.get(code) or {}).get("stop_price"))
+                if updated is None:
+                    continue
+                if pos.stop_price is None or updated > float(pos.stop_price):
+                    pos.stop_price = updated
         new_pending = _signals_for_next(
-            trade_date, nxt, dates, scores, positions, entry_cfg, exit_cfg, signals, orders,
+            trade_date, nxt, dates, scores, positions, entry_cfg, exit_cfg, signals, orders, total,
         )
         pending.extend(new_pending)
 
@@ -379,6 +477,10 @@ def _execute_list(items, side, trade_date, bundle, positions, orders, trades, qu
         for item in items:
             cash = _sell_one(item, trade_date, bundle, positions, orders, trades, cash, mode, assumptions, dates, slippage)
         return cash
+    if str(portfolio.get("sizing") or "") == "score_weight":
+        total_score = sum(max(float(item.score or 0), 0.0) for item in items)
+        for item in items:
+            item.weight_share = (max(float(item.score or 0), 0.0) / total_score) if total_score else 0.0
     ranked = items
     for item in ranked:
         cash = _buy_one(item, trade_date, bundle, positions, orders, trades, quality, cash, mode, assumptions, dates, portfolio, slippage)
@@ -391,6 +493,20 @@ def _buy_one(item, trade_date, bundle, positions, orders, trades, quality, cash,
         return cash
     if len(positions) >= int(portfolio["max_positions"]):
         _order(orders, item, trade_date, "REJECTED", "max_positions", 0, None)
+        return cash
+    pause = portfolio.get("pause_after_consecutive_losses")
+    if pause is not None and int(bundle.get("_loss_streak") or 0) >= int(pause):
+        _order(orders, item, trade_date, "REJECTED", "consecutive_loss_pause", 0, None)
+        return cash
+    drawdown_limit = portfolio.get("max_portfolio_drawdown")
+    peak = float(bundle.get("_equity_peak") or 0)
+    last_equity = float(bundle.get("_last_equity") or 0)
+    if drawdown_limit is not None and peak > 0 and last_equity / peak - 1 <= -float(drawdown_limit):
+        _order(orders, item, trade_date, "REJECTED", "drawdown_pause", 0, None)
+        return cash
+    exposure_cap = (bundle.get("exposure") or {}).get(trade_date)
+    if exposure_cap is not None and float(exposure_cap) <= 0:
+        _order(orders, item, trade_date, "REJECTED", "cash_wait", 0, None)
         return cash
     bar = _bar(bundle, item.code, trade_date)
     if bar is None:
@@ -412,18 +528,83 @@ def _buy_one(item, trade_date, bundle, positions, orders, trades, quality, cash,
     except (RuleError, DataError) as exc:
         _order(orders, item, trade_date, "REJECTED", f"rule:{exc}", 0, None)
         return cash
+    industry_cap = portfolio.get("max_industry_weight")
+    if industry_cap is not None:
+        industry = state.get("industry")
+        if industry in (None, "", "UNKNOWN"):
+            _order(orders, item, trade_date, "REJECTED", "industry_unknown", 0, None)
+            return cash
+        invested = 0.0
+        for held_code, held in positions.items():
+            try:
+                held_state = _status_on(bundle["status"], held_code, trade_date)
+            except (RuleError, DataError) as exc:
+                _order(orders, item, trade_date, "REJECTED", f"rule:{exc}", 0, None)
+                return cash
+            if held_state.get("industry") == industry:
+                invested += held.quantity * held.avg_cost
+        initial_cap = float(portfolio["initial_capital"])
+        if initial_cap > 0 and invested / initial_cap >= float(industry_cap):
+            _order(orders, item, trade_date, "REJECTED", "industry_cap", 0, None)
+            return cash
     raw_open = float(bar["open"])
     limit_px = _limit_price(float(prev["close"]), pct, "BUY")
     if raw_open >= limit_px:
         _order(orders, item, trade_date, "REJECTED", "limit_up", 0, raw_open)
         return cash
     fill = raw_open * (1 + slippage)
-    budget = min(cash, float(portfolio["initial_capital"]) * float(portfolio["single_position_limit"]))
-    quantity = int(budget / fill / lot) * lot
+    initial = float(portfolio["initial_capital"])
+    reserve = float(portfolio["reserve_cash_rate"]) if "reserve_cash_rate" in portfolio else 0.0
+    if reserve < 0 or reserve >= 1:
+        _order(orders, item, trade_date, "REJECTED", "bad_reserve_cash", 0, fill)
+        return cash
+    spendable = cash - initial * reserve
+    if spendable <= 0:
+        _order(orders, item, trade_date, "REJECTED", "reserve_cash", 0, fill)
+        return cash
+    sizing = str(portfolio.get("sizing") or "cap_weight")
+    limit_budget = initial * float(portfolio["single_position_limit"])
+    if exposure_cap is not None and float(exposure_cap) < 0.999:
+        invested = sum(pos.quantity * pos.avg_cost for pos in positions.values())
+        room = float(exposure_cap) * max(last_equity, initial) - invested
+        if room <= 0:
+            _order(orders, item, trade_date, "REJECTED", "exposure_cap", 0, fill)
+            return cash
+        spendable = min(spendable, room)
+    if sizing == "cap_weight":
+        budget = min(spendable, limit_budget)
+    elif sizing == "equal_weight":
+        slots = max(int(portfolio["max_positions"]) - len(positions), 1)
+        budget = min(spendable / slots, limit_budget)
+    elif sizing == "score_weight":
+        budget = min(spendable * float(getattr(item, "weight_share", 0) or 0), limit_budget)
+    elif sizing == "fixed_risk":
+        stop = getattr(item, "stop_price", None)
+        risk_rate = portfolio.get("risk_per_trade")
+        equity = getattr(item, "risk_equity", None)
+        if stop is None or risk_rate is None or equity is None:
+            _order(orders, item, trade_date, "REJECTED", "sizing_unavailable:fixed_risk", 0, fill)
+            return cash
+        risk_per_share = fill - float(stop)
+        if risk_per_share <= 0:
+            _order(orders, item, trade_date, "REJECTED", "stop_not_below_fill", 0, fill)
+            return cash
+        capped = min(spendable, limit_budget)
+        raw_qty = int(float(equity) * float(risk_rate) / risk_per_share / lot) * lot
+        cap_qty = int(capped / fill / lot) * lot
+        quantity = min(raw_qty, cap_qty)
+    elif sizing == "atr_risk":
+        _order(orders, item, trade_date, "REJECTED", "sizing_unavailable:atr_risk", 0, fill)
+        return cash
+    else:
+        _order(orders, item, trade_date, "REJECTED", "unknown_sizing", 0, fill)
+        return cash
+    if sizing != "fixed_risk":
+        quantity = int(budget / fill / lot) * lot
     while quantity >= lot:
         amount = quantity * fill
         fee_try = commission(amount, mode, assumptions)
-        if amount + fee_try["commission"] <= cash + 1e-8:
+        if amount + fee_try["commission"] <= spendable + 1e-8:
             break
         quantity -= lot
     if quantity < lot:
@@ -439,6 +620,7 @@ def _buy_one(item, trade_date, bundle, positions, orders, trades, quality, cash,
         avg_cost=debit / quantity,
         open_date=trade_date,
         available_date=_next_date(dates, trade_date) or "9999-12-31",
+        stop_price=getattr(item, "stop_price", None),
     )
     _order(orders, item, trade_date, "FILLED", item.reason, quantity, fill, fee["commission"], 0.0)
     trades.append({
@@ -506,24 +688,56 @@ def _sell_one(item, trade_date, bundle, positions, orders, trades, cash, mode, a
         "commission": fee["commission"],
         "stamp_tax": tax["stamp_tax"],
         "cash_after": cash,
+        "cost_basis": pos.avg_cost * quantity,
     })
     return cash
 
 
-def _signals_for_next(trade_date, nxt, dates, scores, positions, entry_cfg, exit_cfg, signals, orders) -> List[Pending]:
+def _flag_map(scored: Dict[str, Any]) -> Dict[str, Any]:
+    flags = scored.get("flags")
+    return flags if isinstance(flags, dict) else {}
+
+
+def _blocked_signal(signals: List[Dict[str, Any]], trade_date: str, code: str, reason: str, scored: Dict[str, Any]) -> None:
+    signals.append({
+        "date": trade_date,
+        "code": code,
+        "action": "BLOCKED",
+        "reason": reason,
+        "grade": scored.get("grade_v318"),
+        "entry_status": scored.get("entry_window_v318"),
+    })
+
+
+def _signals_for_next(trade_date, nxt, dates, scores, positions, entry_cfg, exit_cfg, signals, orders, risk_equity=None) -> List[Pending]:
     created: List[Pending] = []
     for code, pos in positions.items():
         scored = scores.get(code) or {}
         reasons = []
+        flags = _flag_map(scored)
         exit_signals = set(exit_cfg.get("exit_signals") or ["EXIT"])
         if scored.get("ok") and str(scored.get("exit_signal") or "") in exit_signals:
             reasons.append(f"trend_exit:{scored.get('exit_signal')}")
         if exit_cfg.get("exit_on_filter") and scored.get("ok") and scored.get("grade_v318") == "FILTER":
             reasons.append("grade_filter")
+        for name in [str(item) for item in (exit_cfg.get("exit_flags") or [])]:
+            if name not in flags:
+                _blocked_signal(signals, trade_date, code, f"exit_flag_missing:{name}", scored)
+            elif flags[name]:
+                reasons.append(f"exit_flag:{name}")
+        holding_mode = str(exit_cfg.get("holding_mode") or "fixed")
         held = _held_sessions(dates, pos.open_date, trade_date)
         max_hold = exit_cfg.get("max_holding_trading_days")
-        if max_hold is not None and held >= int(max_hold):
-            reasons.append(f"max_holding_trading_days:{held}")
+        if holding_mode == "fixed":
+            if max_hold is not None and held >= int(max_hold):
+                reasons.append(f"max_holding_trading_days:{held}")
+        elif holding_mode == "while_trend":
+            if "trend_intact" not in flags:
+                _blocked_signal(signals, trade_date, code, "holding_flag_missing:trend_intact", scored)
+            elif not flags["trend_intact"]:
+                reasons.append("trend_not_intact")
+        else:
+            _blocked_signal(signals, trade_date, code, f"unknown_holding_mode:{holding_mode}", scored)
         if not reasons:
             continue
         signal = {
@@ -552,6 +766,14 @@ def _signals_for_next(trade_date, nxt, dates, scores, positions, entry_cfg, exit
         entry = scored.get("entry_window_v318")
         if grade not in entry_cfg["grades"] or entry not in entry_cfg["entry_statuses"]:
             continue
+        required_flags = [str(name) for name in (entry_cfg.get("require_flags") or [])]
+        flag_map = _flag_map(scored)
+        missing_flags = [name for name in required_flags if name not in flag_map]
+        if missing_flags:
+            _blocked_signal(signals, trade_date, code, "feature_missing:" + ",".join(missing_flags), scored)
+            continue
+        if any(not flag_map[name] for name in required_flags):
+            continue
         ranked.append((float(scored.get("trend_structure_score") or 0.0), code, scored))
     ranked.sort(key=lambda item: (-item[0], item[1]))
     for score, code, scored in ranked:
@@ -574,6 +796,8 @@ def _signals_for_next(trade_date, nxt, dates, scores, positions, entry_cfg, exit
             continue
         created.append(Pending(
             trade_date, nxt, code, "BUY", signal["reason"], score, scored.get("grade_v318") or "", scored.get("entry_window_v318") or "",
+            stop_price=_optional_float(scored.get("stop_price")),
+            risk_equity=None if scored.get("stop_price") is None else risk_equity,
         ))
     return created
 
@@ -676,6 +900,10 @@ def _manifest(config, db_path, run_id, bundle, metrics) -> Dict[str, Any]:
         "start_date": config["start_date"],
         "end_date": config["end_date"],
         "score_mode": config.get("score_mode"),
+        "validity": config.get("validity"),
+        "strategy_id": config.get("strategy_id"),
+        "suite": config.get("suite"),
+        "limitations": config.get("limitations"),
         "n_dates": len(bundle["dates"]),
         "codes": bundle["codes"],
         "metrics": metrics,

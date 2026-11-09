@@ -45,8 +45,8 @@ def run_phase1():
     try:
         from fetch_st_history import fetch_st_history
         st_df = fetch_st_history(output_path=ST_STATUS_FILE, save=True)
-        status['st_status'] = True
-        print(f"✅ ST 状态历史: {len(st_df)} 条记录")
+        status['st_status'] = False
+        print(f"ST 记录 {len(st_df)} 条。当前接口没有历史生效区间，不记成完成")
     except Exception as e:
         print(f"❌ ST 状态历史失败: {e}")
         status['st_status'] = False
@@ -57,8 +57,15 @@ def run_phase1():
     try:
         from fetch_delist_history import fetch_delist_history
         delist_df = fetch_delist_history(output_path=DELIST_FILE, save=True)
-        status['delist_history'] = True
-        print(f"✅ 退市历史: {len(delist_df)} 只股票")
+        has_dates = (
+            not delist_df.empty
+            and "list_date" in delist_df.columns
+            and "delist_date" in delist_df.columns
+            and delist_df["list_date"].notna().any()
+            and delist_df["delist_date"].notna().any()
+        )
+        status['delist_history'] = bool(has_dates)
+        print(f"退市记录 {len(delist_df)} 条，含上市日和退市日: {has_dates}")
     except Exception as e:
         print(f"❌ 退市历史失败: {e}")
         status['delist_history'] = False
@@ -69,8 +76,8 @@ def run_phase1():
     try:
         from fetch_suspend_calendar import fetch_suspend_calendar
         suspend_df = fetch_suspend_calendar(output_path=SUSPEND_FILE, save=True)
-        status['suspend_calendar'] = True
-        print(f"✅ 停牌日历: {len(suspend_df)} 条记录")
+        status['suspend_calendar'] = bool(suspend_df is not None and len(suspend_df) > 0)
+        print(f"停牌记录 {len(suspend_df)} 条。空表不记成完成")
     except Exception as e:
         print(f"❌ 停牌日历失败: {e}")
         status['suspend_calendar'] = False
