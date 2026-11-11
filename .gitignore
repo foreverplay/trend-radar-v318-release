@@ -10,6 +10,7 @@ backend/trend_breakout/v3/v31/hist_cache/*
 backend/trend_breakout/v3/v31/snap_cache/*
 !backend/trend_breakout/v3/v31/snap_cache/README.md
 backend/trend_breakout/cache/continuity_history/*
+backend/trend_breakout/cache/backfill_isolated/
 backend/trend_breakout/candidates*.json
 backend/trend_breakout/all_results*.json
 backend/trend_breakout/prefilter_v2.pkl
@@ -17,6 +18,7 @@ backend/trend_breakout/history/
 backend/trend_breakout/report*.md
 backend/trend_breakout/push_close_v318_*.md
 data/cache/quotes.sqlite3
+data/cache/live_board_v318.log
 data/kline_market/
 
 data/ashare-financials/
@@ -24,3 +26,4 @@ data/_div_deps_pack/
 data/cache/dividend_kline/
 backend/trend_breakout/research_lab/.run/
 backend/trend_breakout/research_lab/results/
+backend/trend_breakout/research_lab/data/raw_store.sqlite
