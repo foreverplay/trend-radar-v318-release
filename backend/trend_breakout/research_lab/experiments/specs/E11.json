@@ -1,0 +1,44 @@
+{
+  "version": "1.0",
+  "parent_id": "E01",
+  "strategy_id": "S_DIVIDEND",
+  "strategy_type": "Dividend",
+  "status": "research",
+  "entry_flags": [
+    "trend_confirmation",
+    "dividend_quality"
+  ],
+  "exit_flags": [
+    "structure_break"
+  ],
+  "holding_mode": "fixed",
+  "parameter_space": {},
+  "universe": {
+    "market": "A_share",
+    "boards": null,
+    "exclude_st": true,
+    "exclude_suspended": true,
+    "pit_required": true
+  },
+  "execution": {
+    "signal_time": "after_close",
+    "execution_time": "next_trade_day",
+    "price_model": "next_open"
+  },
+  "portfolio": {
+    "initial_capital": null,
+    "max_positions": null,
+    "max_position_weight": null,
+    "max_industry_weight": null,
+    "reserve_cash_rate": null,
+    "sizing": null
+  },
+  "validation": {
+    "method": "walk_forward",
+    "embargo_sessions": 5
+  },
+  "experiment_id": "E11",
+  "name": "红利质量加趋势",
+  "hypothesis": "优质红利股票是否存在独立交易优势",
+  "delta": "entry:dividend_quality"
+}

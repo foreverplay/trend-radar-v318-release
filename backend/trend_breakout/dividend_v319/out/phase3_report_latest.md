@@ -1,7 +1,7 @@
 # 红利趋势榜 Phase3–5 批跑摘要
 
-- as_of: **2026-11-06**（Asia/Shanghai）
-- generated_at: 2026-11-07T22:35:49.399103+08:00
+- as_of: **2026-11-10**（Asia/Shanghai）
+- generated_at: 2026-11-10T14:59:51.843582+08:00
 - universe_active: 2909
 - scored: 2909（Quality+Sustainability）
 - weights_note: 待回测校准

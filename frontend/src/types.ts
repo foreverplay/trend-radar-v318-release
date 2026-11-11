@@ -181,9 +181,18 @@ export type StockBoardAppearance = {
 export type StockBoardHistory = {
   code: string;
   name: string;
+  years?: number;
+  request_start?: string | null;
+  request_end?: string | null;
+  available_start?: string | null;
+  available_end?: string | null;
+  dates_available?: number;
   dates_scanned: number;
+  candidate_days?: number;
+  display_days?: number;
   hit_count: number;
   appearances: StockBoardAppearance[];
   board_labels?: Record<string, string>;
+  coverage_short?: boolean;
   note?: string;
 };

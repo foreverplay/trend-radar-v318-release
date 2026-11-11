@@ -1,0 +1,44 @@
+{
+  "version": "1.0",
+  "parent_id": "E01",
+  "strategy_id": "S_MOMENTUM",
+  "strategy_type": "Momentum",
+  "status": "research",
+  "entry_flags": [
+    "trend_confirmation",
+    "platform_breakout"
+  ],
+  "exit_flags": [
+    "structure_break"
+  ],
+  "holding_mode": "fixed",
+  "parameter_space": {},
+  "universe": {
+    "market": "A_share",
+    "boards": null,
+    "exclude_st": true,
+    "exclude_suspended": true,
+    "pit_required": true
+  },
+  "execution": {
+    "signal_time": "after_close",
+    "execution_time": "next_trade_day",
+    "price_model": "next_open"
+  },
+  "portfolio": {
+    "initial_capital": null,
+    "max_positions": null,
+    "max_position_weight": null,
+    "max_industry_weight": null,
+    "reserve_cash_rate": null,
+    "sizing": null
+  },
+  "validation": {
+    "method": "walk_forward",
+    "embargo_sessions": 5
+  },
+  "experiment_id": "E05",
+  "name": "趋势加平台突破",
+  "hypothesis": "平台突破是否具有更好的交易期望",
+  "delta": "entry:platform_breakout"
+}

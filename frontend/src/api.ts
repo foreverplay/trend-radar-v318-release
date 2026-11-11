@@ -33,8 +33,9 @@ export async function fetchBoardsByDate(date: string): Promise<BoardsPayload> {
   return getJson<BoardsPayload>(`/api/boards/${encodeURIComponent(date)}`);
 }
 
-export async function fetchStockBoardHistory(code: string): Promise<StockBoardHistory> {
-  return getJson<StockBoardHistory>(`/api/boards/stock/${encodeURIComponent(code)}/history`);
+export async function fetchStockBoardHistory(code: string, years = 1): Promise<StockBoardHistory> {
+  const query = new URLSearchParams({ years: String(years) });
+  return getJson<StockBoardHistory>(`/api/boards/stock/${encodeURIComponent(code)}/history?${query}`);
 }
 
 export async function fetchLatestBoards(): Promise<BoardsPayload> {

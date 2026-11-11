@@ -10,7 +10,7 @@ import BoardTable from "./components/BoardTable";
 import DividendBoardTable from "./components/DividendBoardTable";
 import StockBoardHistoryPanel from "./components/StockBoardHistoryPanel";
 import { normalizeStockCode } from "./components/CopyCodeButton";
-import ResearchPanel from "./research/ResearchPanel";
+import ResearchPanel, { RESEARCH_API_BASE } from "./research/ResearchPanel";
 import type { BoardRow, BoardsPayload, DividendBoardsPayload } from "./types";
 import {
   BANNER_TEXT,
@@ -239,18 +239,6 @@ export default function App() {
     };
   }, []);
 
-  const counts = data?.counts || {};
-  const boardCounts = {
-    mature_entry: data?.boards.mature_entry.length ?? 0,
-    trend_all: (counts as { trend_all?: number }).trend_all ?? data?.boards.trend_all.length ?? 0,
-    watch_pool: data?.boards.watch_pool.length ?? 0,
-    extended: data?.boards.extended.length ?? 0,
-  };
-  const divCounts = {
-    quality: divData?.boards.quality?.rows?.length ?? divData?.counts?.quality ?? 0,
-    opportunity: divData?.boards.opportunity?.rows?.length ?? divData?.counts?.opportunity ?? 0,
-    risk_watch: divData?.boards.risk_watch?.rows?.length ?? divData?.counts?.risk_watch ?? 0,
-  };
   const legacyNote =
     data?.legacy_regime && data.legacy_regime !== data?.regime
       ? `（兼容标签：${zhRegime(data.legacy_regime)}）`
@@ -380,22 +368,6 @@ export default function App() {
               </select>
             </label>
           )}
-          <div className="counts">
-            {researchActive ? null : growthActive ? (
-              <>
-                <span>成熟入场 {boardCounts.mature_entry}</span>
-                <span>趋势全榜 {boardCounts.trend_all}</span>
-                <span>观察池 {boardCounts.watch_pool}</span>
-                <span>过热延伸 {boardCounts.extended}</span>
-              </>
-            ) : (
-              <>
-                <span>优质红利 {divCounts.quality}</span>
-                <span>当前机会 {divCounts.opportunity}</span>
-                <span>风险观察 {divCounts.risk_watch}</span>
-              </>
-            )}
-          </div>
         </div>
       </header>
 
@@ -416,8 +388,10 @@ export default function App() {
         </button>
         <button
           type="button"
-          className={researchActive ? "active" : ""}
-          onClick={() => setMode("research")}
+          className=""
+          onClick={() => {
+            window.open(`${RESEARCH_API_BASE}/research`, "_blank", "noopener,noreferrer");
+          }}
         >
           研究实验室
         </button>

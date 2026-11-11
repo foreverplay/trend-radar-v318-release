@@ -27,11 +27,6 @@ body {
 }
 .hdr h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
 .sub { margin: 0; color: var(--muted); font-size: 0.95rem; }
-.counts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.counts span {
-  background: var(--panel); border: 1px solid var(--border);
-  padding: 0.35rem 0.7rem; border-radius: 999px; font-size: 0.85rem;
-}
 .banner {
   background: #3b2f14; color: #fde68a; border: 1px solid #785c1c;
   padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem;
@@ -164,18 +159,18 @@ tr.board-charts td { white-space: normal; padding-top: 0; }
 .quote-chart.chart-loading .chart-empty { margin: 0; }
 
 .stock-search {
-  display: flex; align-items: end; gap: 0.4rem; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;
 }
 .stock-search label {
-  display: flex; flex-direction: column; gap: 0.2rem; color: var(--muted); font-size: 0.82rem;
+  display: flex; align-items: center; gap: 0.4rem; color: var(--muted); font-size: 0.85rem;
 }
 .stock-search input {
   min-width: 10rem; background: var(--panel); color: var(--text);
-  border: 1px solid var(--border); border-radius: 8px; padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border); border-radius: 8px; padding: 0.35rem 0.5rem;
 }
 .stock-search button, .stock-history-head .ghost {
   background: var(--panel); color: var(--text); border: 1px solid var(--border);
-  border-radius: 8px; padding: 0.4rem 0.75rem; cursor: pointer;
+  border-radius: 8px; padding: 0.35rem 0.75rem; cursor: pointer;
 }
 .stock-history { margin-top: 0.5rem; }
 .stock-history-head {
@@ -183,6 +178,14 @@ tr.board-charts td { white-space: normal; padding-top: 0; }
   margin-bottom: 0.85rem;
 }
 .stock-history-head h2 { margin: 0.15rem 0; font-size: 1.35rem; display: flex; gap: 0.45rem; align-items: center; }
+.history-years {
+  display: inline-flex; align-items: center; gap: 0.45rem; margin: 0.45rem 0 0.2rem;
+  color: var(--muted); font-size: 0.85rem;
+}
+.history-years select {
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 0.3rem 0.55rem;
+}
 .stock-history-grid {
   display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 0.9rem; align-items: start;
 }

@@ -9,8 +9,10 @@ import itertools
 import json
 import os
 import random
+import re
 import sqlite3
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -28,6 +30,7 @@ from .optimizer_lite import (
     MIN_TRADES,
     _buy_fill,
     _column,
+    exit_text,
     _entry_columns,
     _load_context,
     _num,
@@ -55,7 +58,7 @@ PROGRESS_FILE = V14_DIR / "progress.json"
 LOCK_FILE = V14_DIR / "stock.lock"
 KNOWN_ETF = ("510300", "510880", "515180")
 # 这三只是股票或红利 ETF。成交按次日开盘，对应 T+1。
-ETF_RULE_NOTE = "510300、510880、515180 按股票型或红利 ETF 的 T+1 处理：信号日收盘后，下一交易日开盘成交，卖出不收股票印花税。涨跌停使用诊断假设 10%。债券、黄金、跨境、货币 ETF 的当日回转还没有按品种和生效日期接入，也没有对应的不复权日K。"
+ETF_RULE_NOTE = "全部按 T+1 处理：信号日收盘后，下一交易日开盘成交，卖出不收股票印花税，涨跌停使用诊断假设 10%。债券、黄金、跨境、货币 ETF 的当日回转还没有按品种和生效日期接入。"
 ATOMS: List[Tuple[str, str]] = [(key, text) for key, text in ENTRY_TEXT.items()] + [
     ("vol_1_2", "成交量不低于20日均量的1.2倍"),
     ("vol_1_5", "成交量不低于20日均量的1.5倍"),
@@ -69,6 +72,60 @@ ATOMS: List[Tuple[str, str]] = [(key, text) for key, text in ENTRY_TEXT.items()]
 ATOM_TEXT = dict(ATOMS)
 BASE_EXITS = ["hold_5", "hold_10", "hold_20", "hold_40", "hold_60", "hold_80", "ma20", "ma60", "atr_2", "trail_high_2", "profit_10", "trend_atr"]
 _STOCK_LOCK = threading.Lock()
+FULL_HISTORY_MODE = "full_history_5y"
+LEGACY_TRAIN_VALIDATION = "legacy_train_validation"
+RESEARCH_CONTRACT = (
+    "最近五年完整历史行情；五年内全部符合条件的买入信号独立回测；"
+    "每笔 100000 元；不做训练/验证/测试切分；不做季度冻结验证；"
+    "股票排除 ST、北交所；不使用历史指数成分股筛选；停牌按 0% 涨跌幅简化；"
+    "全部 ETF 按 T+1；不自动下单。"
+)
+
+
+def normalize_conditions(conditions: Sequence[str]) -> List[str]:
+    items = sorted({str(name) for name in (conditions or []) if name})
+    if "vol_1_5" in items and "vol_1_2" in items:
+        items = [name for name in items if name != "vol_1_2"]
+    return items
+
+
+def _experiment_mode(record: Dict[str, Any]) -> str:
+    mode = record.get("experiment_mode")
+    if mode in {FULL_HISTORY_MODE, LEGACY_TRAIN_VALIDATION}:
+        return str(mode)
+    origin = str(record.get("origin") or "")
+    if origin.startswith("v2") or origin.startswith("factory"):
+        return LEGACY_TRAIN_VALIDATION
+    return FULL_HISTORY_MODE
+
+
+def _stock_records_full_history() -> List[Dict[str, Any]]:
+    return [item for item in _load_dir(STOCK_DIR) if _experiment_mode(item) == FULL_HISTORY_MODE]
+
+
+def yearly_breakdown(trades: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    by_year: Dict[str, List[Dict[str, Any]]] = {}
+    for trade in trades:
+        year = str(trade.get("buy_date") or "")[:4]
+        if not year:
+            continue
+        by_year.setdefault(year, []).append(trade)
+    rows = []
+    for year in sorted(by_year):
+        bucket = by_year[year]
+        returns = [float(item.get("net_return") or 0) for item in bucket]
+        nets = [float(item.get("net") or 0) for item in bucket]
+        wins = sum(1 for value in returns if value > 0)
+        rows.append(
+            {
+                "year": year,
+                "trade_count": len(bucket),
+                "win_rate": wins / len(bucket) if bucket else None,
+                "avg_net_return": sum(returns) / len(returns) if returns else None,
+                "total_net_profit": sum(nets),
+            }
+        )
+    return rows
 
 
 def _sid(digest: str) -> str:
@@ -98,7 +155,7 @@ def fast_specs(limit: int, asset: str = "stock", symbol: Optional[str] = None) -
     for size in (1, 2, 3):
         for combo in itertools.combinations(atoms, size):
             for exit_name in FAST_EXITS:
-                specs.append({"asset": asset, "symbol": symbol, "conditions": list(combo), "exit": exit_name, "capital": CAPITAL})
+                specs.append({"asset": asset, "symbol": symbol, "conditions": normalize_conditions(combo), "exit": exit_name, "capital": CAPITAL})
                 if len(specs) >= limit:
                     return specs
     return specs
@@ -111,7 +168,7 @@ def grid_specs(limit: int, asset: str = "stock", symbol: Optional[str] = None) -
     for size in (1, 2, 3):
         for combo in itertools.combinations(atoms, size):
             for exit_name in exits:
-                specs.append({"asset": asset, "symbol": symbol, "conditions": list(combo), "exit": exit_name, "capital": CAPITAL})
+                specs.append({"asset": asset, "symbol": symbol, "conditions": normalize_conditions(combo), "exit": exit_name, "capital": CAPITAL})
                 if len(specs) >= limit:
                     return specs
     return specs
@@ -127,7 +184,7 @@ def random_specs(limit: int, seed: int, existing: Iterable[str] = (), asset: str
     while len(chosen) < limit and guard < limit * 40:
         guard += 1
         size = 1 if rng.random() < 0.25 else 2 if rng.random() < 0.7 else 3
-        spec = {"asset": asset, "symbol": symbol, "conditions": sorted(rng.sample(atoms, size)), "exit": rng.choice(exits), "capital": CAPITAL}
+        spec = {"asset": asset, "symbol": symbol, "conditions": normalize_conditions(rng.sample(atoms, size)), "exit": rng.choice(exits), "capital": CAPITAL}
         digest = _hash(spec, "", "", "")
         if digest in seen:
             continue
@@ -194,7 +251,7 @@ def _run(prepared: Dict[str, Any], spec: Dict[str, Any], codes: Optional[Sequenc
         for trade in done:
             trade.update(_excursions(trade, book))
             trade["buy_rule"] = label
-            trade["sell_rule"] = EXIT_TEXT.get(spec["exit"], spec["exit"])
+            trade["sell_rule"] = exit_text(spec["exit"])
         trades.extend(done)
         if still:
             opens.append(still)
@@ -326,10 +383,36 @@ def _boards(records: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
         return {"status": "OK", "message": "这些数字来自每笔独立的10万元成交。", "rows": [_public(item, index + 1) for index, item in enumerate(accepted[:30])]}
 
     explore.sort(key=lambda item: float((item.get("metrics") or {}).get("avg_net_return") or -10**9), reverse=True)
+
+    def cycle_board(rows: List[Dict[str, Any]], short: bool) -> Dict[str, Any]:
+        picked = []
+        for item in rows:
+            metrics = item.get("metrics") or {}
+            holding = metrics.get("avg_holding_sessions")
+            if holding is None:
+                continue
+            hf = float(holding)
+            if short and hf > 20:
+                continue
+            if not short and hf <= 40:
+                continue
+            if rejection_reasons(metrics, "return"):
+                continue
+            picked.append(item)
+        picked.sort(key=lambda item: item.get("strategy_id") or "")
+        picked.sort(key=lambda item: float((item.get("metrics") or {}).get("avg_net_return") or -10**9), reverse=True)
+        if not picked:
+            return {"status": "NO_QUALIFIED_STRATEGY", "message": "暂无合格策略", "rows": []}
+        label = "平均持有不超过 20 个交易日" if short else "平均持有超过 40 个交易日"
+        return {"status": "OK", "message": f"{label}。数字来自每笔独立 10 万元成交。", "rows": [_public(item, index + 1) for index, item in enumerate(picked[:30])]}
+
     return {
         "avg_net_return": pack(qualified, "avg_net_return", "return"),
         "total_net_profit": pack(qualified, "total_net_profit", "return"),
         "win_rate": pack(qualified, "win_rate", "win"),
+        "payoff": pack(qualified, "payoff", "return"),
+        "short_cycle": cycle_board(qualified, True),
+        "long_cycle": cycle_board(qualified, False),
         "fast": _fast_board(records),
         "explore": {
             "status": "OK" if explore else "NO_QUALIFIED_STRATEGY",
@@ -432,7 +515,7 @@ def _etf_prepared(symbol: str) -> Dict[str, Any]:
     dates = [day for day in part.index if _num(part.at[day, "close"]) is not None]
     book = {
         "code": symbol,
-        "board": _board(symbol),
+        "board": "ETF",
         "dates": dates,
         "open": _column(part, dates, "open", "num"),
         "high": _column(part, dates, "high", "num"),
@@ -482,6 +565,8 @@ def _etf_prepared(symbol: str) -> Dict[str, Any]:
 
 
 def _write_record(folder: Path, prepared: Dict[str, Any], spec: Dict[str, Any], origin: str) -> Dict[str, Any]:
+    spec = dict(spec)
+    spec["conditions"] = normalize_conditions(spec.get("conditions") or [])
     digest = _hash(spec, str(prepared.get("start")), str(prepared.get("end")), str(prepared.get("data_version")))
     sid = _sid(digest)
     result = _run(prepared, spec, [spec["symbol"]] if spec.get("symbol") else None)
@@ -493,7 +578,7 @@ def _write_record(folder: Path, prepared: Dict[str, Any], spec: Dict[str, Any], 
         "status": "completed",
         "origin": origin,
         "spec": stored_spec,
-        "rules": {"name": f"{rule_text(spec['conditions'])} / {spec['exit']}", "buy": rule_text(spec["conditions"]), "sell": EXIT_TEXT.get(spec["exit"], spec["exit"]), "filter": "单标的独立10万元"},
+        "rules": {"name": f"{rule_text(spec['conditions'])} / {spec['exit']}", "buy": rule_text(spec["conditions"]), "sell": exit_text(spec["exit"]), "filter": "单标的独立10万元"},
         "metrics": result["metrics"],
         "trades": [_slim(item) for item in result["trades"]],
         "open_count": len(result["open_trades"]),
@@ -501,6 +586,8 @@ def _write_record(folder: Path, prepared: Dict[str, Any], spec: Dict[str, Any], 
         "start": prepared.get("start"),
         "end": prepared.get("end"),
         "benchmark": prepared.get("benchmark"),
+        "experiment_mode": FULL_HISTORY_MODE if spec.get("asset") == "stock" else FULL_HISTORY_MODE,
+        "research_contract": RESEARCH_CONTRACT,
     }
     _write_json(folder / f"{sid}.json", record)
     return record
@@ -518,6 +605,137 @@ def _load_dir(folder: Path, pattern: str = "V*.json") -> List[Dict[str, Any]]:
         if isinstance(data, dict):
             rows.append(data)
     return rows
+
+
+_PAGE_SNAPSHOT_VERSION = 1
+_PAGE_SNAPSHOT_FILE = V14_DIR / "page_snapshot.json"
+_PAGE_SNAPSHOT_LOCK = threading.Lock()
+_PAGE_SNAPSHOT_MEM: Dict[str, Any] = {"key": None, "payload": None}
+_CATALOG_MEM: Dict[str, Any] = {"key": None, "rows": None}
+
+
+def _stock_dir_signature() -> Tuple[int, int]:
+    if not STOCK_DIR.is_dir():
+        return (0, 0)
+    count = 0
+    latest = 0
+    with os.scandir(STOCK_DIR) as entries:
+        for entry in entries:
+            name = entry.name
+            if not name.startswith("V") or not name.endswith(".json"):
+                continue
+            count += 1
+            stamp = entry.stat().st_mtime_ns
+            if stamp > latest:
+                latest = stamp
+    return (count, latest)
+
+
+def _read_strategy_meta(path: Path) -> Optional[Dict[str, Any]]:
+    # 榜单只用指标、规则和样本区间。成交在文件后半段，整份解析会把首屏拖到几十秒。
+    try:
+        size = path.stat().st_size
+        with path.open("rb") as handle:
+            head = handle.read(16384)
+            marker = b'\n  "trades":'
+            index = head.find(marker)
+            if index < 0:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    return None
+                data.pop("trades", None)
+                return data
+            meta = json.loads(head[:index].rstrip().rstrip(b",") + b"\n}")
+            handle.seek(max(0, size - 2048))
+            tail = handle.read().decode("utf-8", "ignore")
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        return None
+    if not isinstance(meta, dict):
+        return None
+    footer_at = tail.rfind('"open_count"')
+    footer = tail[footer_at:] if footer_at >= 0 else tail
+    matched = re.search(r'"open_count":\s*(-?\d+)', footer)
+    if matched and meta.get("open_count") is None:
+        meta["open_count"] = int(matched.group(1))
+    matched = re.search(r'"start":\s*"(\d{4}-\d{2}-\d{2})"', footer)
+    if matched:
+        meta["start"] = matched.group(1)
+    matched = re.search(r'"end":\s*"(\d{4}-\d{2}-\d{2})"', footer)
+    if matched:
+        meta["end"] = matched.group(1)
+    matched = re.search(r'"experiment_mode":\s*"([^"]*)"', footer)
+    if matched:
+        meta["experiment_mode"] = matched.group(1)
+    metrics = meta.get("metrics") if isinstance(meta.get("metrics"), dict) else {}
+    if meta.get("open_count") is None and metrics.get("open_count") is not None:
+        meta["open_count"] = metrics.get("open_count")
+    return meta
+
+
+def _symbol_coverage(strategy_id: str) -> Optional[int]:
+    path = STOCK_DIR / f"{strategy_id}.json"
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    trades = raw.get("trades") or []
+    return len({str(item.get("symbol")) for item in trades if isinstance(item, dict) and item.get("symbol")})
+
+
+def _build_page_snapshot() -> Dict[str, Any]:
+    paths: List[Path] = []
+    if STOCK_DIR.is_dir():
+        with os.scandir(STOCK_DIR) as entries:
+            paths = [Path(entry.path) for entry in entries if entry.name.startswith("V") and entry.name.endswith(".json")]
+    records: List[Dict[str, Any]] = []
+    if paths:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for meta in pool.map(_read_strategy_meta, paths, chunksize=64):
+                if isinstance(meta, dict) and _experiment_mode(meta) == FULL_HISTORY_MODE:
+                    records.append(meta)
+    boards = _boards(records)
+    covered: Dict[str, Optional[int]] = {}
+    for panel in boards.values():
+        if not isinstance(panel, dict):
+            continue
+        for row in panel.get("rows") or []:
+            sid = str(row.get("strategy_id") or "")
+            if not sid:
+                continue
+            if sid not in covered:
+                covered[sid] = _symbol_coverage(sid)
+            if covered[sid] is not None:
+                row["symbol_coverage"] = covered[sid]
+    starts = [str(item.get("start") or "") for item in records if item.get("start")]
+    ends = [str(item.get("end") or "") for item in records if item.get("end")]
+    return {
+        "version": _PAGE_SNAPSHOT_VERSION,
+        "stock_strategy_count": len(records),
+        "sample_start": min(starts) if starts else None,
+        "sample_end": max(ends) if ends else None,
+        "boards": boards,
+    }
+
+
+def _page_snapshot() -> Dict[str, Any]:
+    signature = _stock_dir_signature()
+    key = (_PAGE_SNAPSHOT_VERSION, signature)
+    with _PAGE_SNAPSHOT_LOCK:
+        if _PAGE_SNAPSHOT_MEM.get("key") == key and isinstance(_PAGE_SNAPSHOT_MEM.get("payload"), dict):
+            return _PAGE_SNAPSHOT_MEM["payload"]
+        cached = _read(_PAGE_SNAPSHOT_FILE)
+        if cached.get("version") == _PAGE_SNAPSHOT_VERSION and cached.get("signature") == [signature[0], signature[1]] and isinstance(cached.get("boards"), dict):
+            _PAGE_SNAPSHOT_MEM["key"] = key
+            _PAGE_SNAPSHOT_MEM["payload"] = cached
+            return cached
+        payload = _build_page_snapshot()
+        payload["signature"] = [signature[0], signature[1]]
+        _write_json(_PAGE_SNAPSHOT_FILE, payload)
+        _PAGE_SNAPSHOT_MEM["key"] = key
+        _PAGE_SNAPSHOT_MEM["payload"] = payload
+        return payload
 
 
 def _existing_hashes(folder: Path) -> set:
@@ -598,41 +816,106 @@ def start_stock_search(budget: int = 10000, mode: str = "grid") -> Dict[str, Any
     return {"started": True, "running": True, "budget": budget, "mode": mode, "message": "股票搜索已在后台运行。完成后排行榜会更新。"}
 
 
+def _local_etf_symbols() -> List[Tuple[str, str]]:
+    if not STORE_PATH.is_file():
+        return []
+    conn = sqlite3.connect(f"file:{STORE_PATH}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT symbol, COALESCE(name, '') FROM symbol_meta WHERE security_type = 'ETF' ORDER BY symbol"
+        ).fetchall()
+    finally:
+        conn.close()
+    return [(str(symbol), str(name or symbol)) for symbol, name in rows]
+
+
+def _etf_universe_note(count: int) -> str:
+    return (
+        f"本地研究库有 {count} 只现货 ETF 的不复权日K。"
+        "退市 ETF 不在现货清单里，没有下载。"
+        "没有用今天的成交额决定它们过去能不能参与。"
+    )
+
+
+def _etf_rule_note() -> str:
+    return ETF_RULE_NOTE
+
+
+def _remember_etf_strategies(symbol: str, strategy_ids: Sequence[str]) -> None:
+    path = V14_DIR / "etf_strategy_index.json"
+    index = _read(path)
+    changed = False
+    for strategy_id in strategy_ids:
+        if index.get(strategy_id) != symbol:
+            index[strategy_id] = symbol
+            changed = True
+    if changed:
+        _write_json(path, index)
+
+
+def _etf_strategy_file(strategy_id: str) -> Optional[Path]:
+    symbol = _read(V14_DIR / "etf_strategy_index.json").get(strategy_id)
+    if symbol:
+        path = ETF_DIR / str(symbol) / f"{strategy_id}.json"
+        if path.is_file():
+            return path
+    for known in KNOWN_ETF:
+        path = ETF_DIR / known / f"{strategy_id}.json"
+        if path.is_file():
+            return path
+    return None
+
+
 def search_etf(baseline: int = 120, adaptive: int = 0) -> Dict[str, Any]:
-    names = _names()
-    rows = []
-    for symbol in KNOWN_ETF:
+    symbols = _local_etf_symbols()
+    names = {symbol: name for symbol, name in symbols}
+    names.update(_names())
+    known_category = {"510300": "宽基ETF", "510880": "红利ETF", "515180": "红利ETF"}
+    previous = {str(row.get("symbol")): row for row in (_read(V14_DIR / "etf_summary.json").get("rows") or []) if row.get("symbol")}
+    rows: List[Dict[str, Any]] = []
+    total = len(symbols)
+    for index, (symbol, stored_name) in enumerate(symbols, start=1):
+        name = names.get(symbol) or stored_name or symbol
+        progress = {"running": True, "done": index - 1, "total": total, "current": symbol}
+        if (ETF_DIR / symbol).is_dir() and any((ETF_DIR / symbol).glob("V*.json")) and previous.get(symbol, {}).get("present"):
+            row = dict(previous[symbol])
+            row["name"] = name
+            rows.append(row)
+            _write_etf_summary(rows, total, progress)
+            continue
         try:
             prepared = _etf_prepared(symbol)
         except RuntimeError as exc:
-            rows.append({"symbol": symbol, "name": names.get(symbol, symbol), "present": False, "reason": str(exc)})
+            rows.append({"symbol": symbol, "name": name, "present": False, "reason": str(exc), "category": known_category.get(symbol, "ETF")})
+            _write_etf_summary(rows, total, progress)
             continue
         folder = ETF_DIR / symbol
         specs = []
-        entries = [name for name in ENTRY_TEXT if name != "B12"][:10]
+        entries = [entry for entry in ENTRY_TEXT if entry != "B12"][:10]
         for entry in entries:
             for exit_name in BASE_EXITS:
                 specs.append({"asset": "etf", "symbol": symbol, "conditions": [entry], "exit": exit_name, "capital": CAPITAL})
         specs = specs[:baseline]
         if adaptive:
-            etf_atoms = [name for name, _text in ATOMS if name not in {"grade_A", "grade_aplus", "rs60_positive", "rs20_positive", "rs60_top30", "B12"}]
+            etf_atoms = [atom for atom, _text in ATOMS if atom not in {"grade_A", "grade_aplus", "rs60_positive", "rs20_positive", "rs60_top30", "B12"}]
             specs.extend(random_specs(adaptive, SEED + int(symbol[-3:]), (), "etf", symbol, etf_atoms))
         existing = _existing_hashes(folder)
         added = 0
         for spec in specs:
             if _hash(spec, str(prepared["start"]), str(prepared["end"]), str(prepared["data_version"])) in existing:
                 continue
-            _write_record(folder, prepared, spec, "etf_baseline" if len(spec["conditions"]) == 1 else "etf_adaptive")
+            record = _write_record(folder, prepared, spec, "etf_baseline" if len(spec["conditions"]) == 1 else "etf_adaptive")
             added += 1
+        _remember_etf_strategies(symbol, [path.stem for path in folder.glob("V*.json")])
         records = _load_dir(folder)
         boards = _boards(records)
         champion = (boards["avg_net_return"]["rows"] or [None])[0]
         amounts = [value for value in prepared.get("amounts") or [] if value]
         rows.append({
             "symbol": symbol,
-            "name": names.get(symbol, symbol),
+            "name": name,
             "present": True,
-            "category": "宽基ETF" if symbol == "510300" else "红利ETF",
+            "category": known_category.get(symbol, "ETF"),
             "start": prepared["start"],
             "end": prepared["end"],
             "stored": len(records),
@@ -640,18 +923,29 @@ def search_etf(baseline: int = 120, adaptive: int = 0) -> Dict[str, Any]:
             "amount_median": None if not amounts else float(pd.Series(amounts).median()),
             "champion": champion,
             "boards": {key: {"status": value["status"], "message": value["message"], "rows": value["rows"][:8]} for key, value in boards.items()},
-            "rule_note": ETF_RULE_NOTE,
+            "rule_note": _etf_rule_note(),
         })
-        print(f"v14 etf {symbol} stored={len(records)} added={added}", flush=True)
+        progress["done"] = index
+        _write_etf_summary(rows, total, progress)
+        print(f"v14 etf {index}/{total} {symbol} stored={len(records)} added={added}", flush=True)
+    progress = {"running": False, "done": total, "total": total, "current": None}
+    payload = _write_etf_summary(rows, total, progress)
+    build_summary()
+    return payload
+
+
+def _write_etf_summary(rows: List[Dict[str, Any]], total: int, progress: Dict[str, Any]) -> Dict[str, Any]:
+    ordered = sorted(rows, key=lambda item: (item.get("champion") is None, -float(((item.get("champion") or {}).get("avg_net_return") or -999))))
     payload = {
         "present": True,
-        "covered_symbols": list(KNOWN_ETF),
-        "universe_note": "当前研究库只有这3只ETF的不复权日K。没有下载全市场ETF，也没有用今天的成交额决定它们过去能不能参与。已退市ETF清单还没有接入。",
-        "rule_note": ETF_RULE_NOTE,
-        "rows": rows,
+        "covered_symbols": [str(item.get("symbol")) for item in ordered if item.get("present")],
+        "listed_local": total,
+        "universe_note": _etf_universe_note(total),
+        "rule_note": _etf_rule_note(),
+        "search": progress,
+        "rows": ordered,
     }
     _write_json(V14_DIR / "etf_summary.json", payload)
-    build_summary()
     return payload
 
 
@@ -822,7 +1116,7 @@ def _read(path: Path) -> Dict[str, Any]:
 
 
 def build_summary() -> Dict[str, Any]:
-    stock = _load_dir(STOCK_DIR)
+    stock = _stock_records_full_history()
     boards = _boards(stock)
     dates = []
     if stock:
@@ -851,6 +1145,8 @@ def build_summary() -> Dict[str, Any]:
         etf_best = sorted(champions, key=lambda item: float(item.get("avg_net_return") or -999), reverse=True)[0]
     summary = {
         "present": True,
+        "research_mode": FULL_HISTORY_MODE,
+        "research_contract": RESEARCH_CONTRACT,
         "labels": list(LABELS),
         "capital_per_trade": CAPITAL,
         "stock": {
@@ -915,6 +1211,8 @@ def _catalog_row(data: Dict[str, Any]) -> Dict[str, Any]:
         "win_rate": metrics.get("win_rate"),
         "avg_net_return": average,
         "avg_net_profit": metrics.get("avg_net_profit"),
+        "total_net_profit": metrics.get("total_net_profit"),
+        "median_net_return": metrics.get("median_return"),
         "profit_factor": metrics.get("profit_factor"),
         "payoff": metrics.get("payoff"),
         "worst_return": metrics.get("worst_return"),
@@ -931,8 +1229,14 @@ def _catalog_row(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def load_catalog() -> List[Dict[str, Any]]:
     files = list(STOCK_DIR.glob("V*.json")) if STOCK_DIR.is_dir() else []
+    stamp = CATALOG_FILE.stat().st_mtime_ns if CATALOG_FILE.is_file() else 0
+    key = (len(files), stamp)
+    if _CATALOG_MEM.get("key") == key and isinstance(_CATALOG_MEM.get("rows"), list):
+        return _CATALOG_MEM["rows"]
     cached = _read(CATALOG_FILE)
     if cached.get("count") == len(files) and isinstance(cached.get("rows"), list):
+        _CATALOG_MEM["key"] = key
+        _CATALOG_MEM["rows"] = cached["rows"]
         return cached["rows"]
     rows = []
     for path in files:
@@ -943,11 +1247,13 @@ def load_catalog() -> List[Dict[str, Any]]:
         if isinstance(data, dict):
             rows.append(_catalog_row(data))
     _write_json(CATALOG_FILE, {"count": len(files), "rows": rows})
+    _CATALOG_MEM["key"] = (len(files), CATALOG_FILE.stat().st_mtime_ns if CATALOG_FILE.is_file() else 0)
+    _CATALOG_MEM["rows"] = rows
     return rows
 
 
-def filter_catalog(rows: Sequence[Dict[str, Any]], sort: str = "annualized", hold_max: Optional[float] = None, min_win: float = 0, min_trades: int = 30, positive: bool = True, grade: str = "any", limit: int = 40) -> Dict[str, Any]:
-    keys = {"annualized": "annualized_reuse", "avg_return": "avg_net_return", "win_rate": "win_rate", "payoff": "payoff", "drawdown": "worst_return"}
+def filter_catalog(rows: Sequence[Dict[str, Any]], sort: str = "avg_return", hold_max: Optional[float] = None, min_win: float = 0, min_trades: int = 30, positive: bool = True, grade: str = "any", limit: int = 40) -> Dict[str, Any]:
+    keys = {"annualized": "annualized_reuse", "avg_return": "avg_net_return", "win_rate": "win_rate", "payoff": "payoff", "drawdown": "worst_return", "total_profit": "total_net_profit"}
     key = keys.get(sort, "annualized_reuse")
     chosen = []
     for row in rows:
@@ -1016,8 +1322,9 @@ def _universe_brief() -> Dict[str, Any]:
     return {"stock_count": count, "last_day": last_day, "eligible_last_day": eligible, "note": note, "names": names}
 
 
-def library(sort: str = "annualized", hold_max: Optional[float] = None, min_win: float = 0, min_trades: int = 30, positive: bool = True, grade: str = "any", limit: int = 40) -> Dict[str, Any]:
-    result = filter_catalog(load_catalog(), sort, hold_max, min_win, min_trades, positive, grade, limit)
+def library(sort: str = "avg_return", hold_max: Optional[float] = None, min_win: float = 0, min_trades: int = 30, positive: bool = True, grade: str = "any", limit: int = 40) -> Dict[str, Any]:
+    rows = [row for row in load_catalog() if (row.get("strategy_id") or "").startswith("V")]
+    result = filter_catalog(rows, sort, hold_max, min_win, min_trades, positive, grade, limit)
     result["universe"] = _universe_brief()
     result["excluded"] = "固定止盈但还有未平仓亏损的策略不进入这个筛选。"
     return result
@@ -1031,26 +1338,60 @@ def summary_payload() -> Dict[str, Any]:
     data["running"] = bool(data["progress"].get("running")) or _lock_alive()
     from .market_store import ETF_CACHE_FILE
     data["etf_cache"] = _read(ETF_CACHE_FILE)
+    fresh_etf = _read(V14_DIR / "etf_summary.json")
+    if fresh_etf.get("rows"):
+        data["etf"] = {
+            "champion": data.get("etf", {}).get("champion") if isinstance(data.get("etf"), dict) else None,
+            "rows": [
+                {
+                    "symbol": row.get("symbol"),
+                    "name": row.get("name"),
+                    "present": row.get("present"),
+                    "category": row.get("category"),
+                    "reason": row.get("reason"),
+                    "stored": row.get("stored"),
+                    "added": row.get("added"),
+                    "champion": row.get("champion"),
+                }
+                for row in fresh_etf.get("rows") or []
+            ],
+            "universe_note": fresh_etf.get("universe_note"),
+            "rule_note": fresh_etf.get("rule_note"),
+            "search": fresh_etf.get("search"),
+        }
+        champions = [row.get("champion") for row in fresh_etf.get("rows") or [] if row.get("champion")]
+        if champions:
+            data["etf"]["champion"] = sorted(champions, key=lambda item: float(item.get("avg_net_return") or -999), reverse=True)[0]
     return data
 
 
 def show(strategy_id: str) -> Dict[str, Any]:
     if not strategy_id.startswith("V") or len(strategy_id) != 17:
         return {"present": False, "reason": "不是 V1.4 策略编号"}
-    for folder in [STOCK_DIR, REVERSE_DIR, *[ETF_DIR / symbol for symbol in KNOWN_ETF]]:
+    data = None
+    for folder in [STOCK_DIR, REVERSE_DIR]:
         path = folder / f"{strategy_id}.json"
         if path.is_file():
             data = json.loads(path.read_text(encoding="utf-8"))
-            data["present"] = True
-            data["recomputed"] = summarize(data.get("trades") or [])
-            data["recomputed"]["total_net_profit"] = float(sum(item.get("net") or 0 for item in data.get("trades") or []))
-            paced = {"metrics": data["recomputed"], "trades": data.get("trades") or []}
-            _pace(paced)
-            data["recomputed"]["validation_status"] = (data.get("metrics") or {}).get("validation_status")
-            names = _names()
-            data["names"] = {str(item.get("symbol")): names.get(str(item.get("symbol")), str(item.get("symbol"))) for item in data.get("trades") or []}
-            return data
-    return {"present": False, "reason": "没有这套策略"}
+            break
+    if data is None:
+        found = _etf_strategy_file(strategy_id)
+        if found is None:
+            return {"present": False, "reason": "没有这套策略"}
+        data = json.loads(found.read_text(encoding="utf-8"))
+    data["present"] = True
+    data["recomputed"] = summarize(data.get("trades") or [])
+    data["recomputed"]["total_net_profit"] = float(sum(item.get("net") or 0 for item in data.get("trades") or []))
+    paced = {"metrics": data["recomputed"], "trades": data.get("trades") or []}
+    _pace(paced)
+    data["recomputed"]["validation_status"] = (data.get("metrics") or {}).get("validation_status")
+    names = _names()
+    data["names"] = {str(item.get("symbol")): names.get(str(item.get("symbol")), str(item.get("symbol"))) for item in data.get("trades") or []}
+    trades = data.get("trades") or []
+    data["yearly"] = yearly_breakdown(trades)
+    data["experiment_mode"] = _experiment_mode(data)
+    data["symbol_coverage"] = len({str(item.get("symbol")) for item in trades if item.get("symbol")})
+    return data
 
 
 def chart(strategy_id: str, symbol: str, buy_date: str) -> Dict[str, Any]:
@@ -1063,7 +1404,7 @@ def chart(strategy_id: str, symbol: str, buy_date: str) -> Dict[str, Any]:
     conn = sqlite3.connect(f"file:{STORE_PATH}?mode=ro", uri=True)
     try:
         rows = conn.execute(
-            "SELECT trade_date, open, high, low, close FROM daily_bars_raw WHERE symbol = ? ORDER BY trade_date",
+            "SELECT trade_date, open, high, low, close, volume FROM daily_bars_raw WHERE symbol = ? ORDER BY trade_date",
             (symbol,),
         ).fetchall()
     finally:
@@ -1076,9 +1417,12 @@ def chart(strategy_id: str, symbol: str, buy_date: str) -> Dict[str, Any]:
     sell_index = dates.index(sell_date) if sell_date in dates else buy_index
     signal = str(trade.get("signal_date") or buy_date)
     signal_index = dates.index(signal) if signal in dates else buy_index
-    start = max(0, signal_index - 20)
-    end = min(len(rows), sell_index + 11)
-    bars = [{"trade_date": dates[i], "open": rows[i][1], "high": rows[i][2], "low": rows[i][3], "close": rows[i][4]} for i in range(start, end)]
+    start = max(0, signal_index - 80)
+    end = min(len(rows), sell_index + 21)
+    bars = [
+        {"trade_date": dates[i], "open": rows[i][1], "high": rows[i][2], "low": rows[i][3], "close": rows[i][4], "volume": rows[i][5]}
+        for i in range(start, end)
+    ]
     return {"present": True, "trade": trade, "bars": bars, "price_basis": "RAW"}
 
 
@@ -1120,4 +1464,154 @@ def walk_forward_report() -> Dict[str, Any]:
     data = summary_payload()
     stock = (data.get("stock") or {}).get("oos") or {"status": "NO_QUALIFIED_STRATEGY", "message": "暂无合格策略"}
     reverse = (data.get("reverse") or {}).get("oos") or {"status": "NO_QUALIFIED_STRATEGY", "message": "暂无合格策略"}
-    return {"stock": stock, "reverse": reverse, "message": "历史寻优冠军和季度冻结验证分开。验证失败不会改叫已验证。"}
+    return {"stock": stock, "reverse": reverse, "message": "历史寻优冠军和季度冻结验证分开。验证失败不会改叫已验证。", "experiment_mode": LEGACY_TRAIN_VALIDATION}
+
+
+def overview_payload() -> Dict[str, Any]:
+    snap = _page_snapshot()
+    progress = _read(PROGRESS_FILE)
+    etf = _read(V14_DIR / "etf_summary.json")
+    universe = _universe_brief()
+    catalog = load_catalog()
+    return {
+        "present": True,
+        "research_mode": FULL_HISTORY_MODE,
+        "research_contract": RESEARCH_CONTRACT,
+        "sample_start": snap.get("sample_start"),
+        "sample_end": snap.get("sample_end"),
+        "capital_per_trade": CAPITAL,
+        "stock_strategy_count": snap.get("stock_strategy_count"),
+        "etf_research_count": len(etf.get("rows") or []),
+        "completed_experiments": snap.get("stock_strategy_count"),
+        "search_running": bool(progress.get("running")) or _lock_alive(),
+        "search_progress": progress,
+        "catalog_strategies": len(catalog),
+        "catalog_unique_conditions": len({tuple(row.get("conditions") or []) for row in catalog}),
+        "stock_universe_count": universe.get("stock_count"),
+        "legacy_modes_note": "legacy_train_validation 数据仍保留，可通过 /api/research/archive/legacy 查阅，不进入主榜。",
+    }
+
+
+def knowledge_payload() -> Dict[str, Any]:
+    reverse = _read(V14_DIR / "reverse_summary.json")
+    catalog = load_catalog()
+    failures = sorted(
+        [row for row in catalog if row.get("avg_net_return") is not None and float(row["avg_net_return"]) <= 0],
+        key=lambda item: float(item.get("avg_net_return") or 0),
+    )[:25]
+    hypotheses = (reverse.get("features") or [])[:12]
+    return {
+        "present": True,
+        "research_mode": FULL_HISTORY_MODE,
+        "effective_patterns": hypotheses,
+        "failed_strategies": [
+            {
+                "strategy_id": row.get("strategy_id"),
+                "buy": row.get("buy"),
+                "sell": row.get("sell"),
+                "trade_count": row.get("trade_count"),
+                "avg_net_return": row.get("avg_net_return"),
+                "reason": "平均单笔净收益不为正",
+            }
+            for row in failures
+        ],
+        "hypotheses": [item.get("text") for item in hypotheses if item.get("text")],
+        "dedup": {
+            "catalog_rows": len(catalog),
+            "unique_condition_sets": len({tuple(row.get("conditions") or []) for row in catalog}),
+            "note": "相同买入条件在生成时会去掉冗余成交量阈值（例如同时有 1.2 倍和 1.5 倍时只保留 1.5 倍）。",
+        },
+        "lineage": "V 编号为 full_history_5y 独立交易；L 编号来自 legacy optimizer，不参与主榜。",
+        "reverse_method": reverse.get("method"),
+    }
+
+
+def unified_leaderboards(board: str = "avg_return", asset: str = "stock", limit: int = 30) -> Dict[str, Any]:
+    if asset == "etf":
+        data = summary_payload()
+        rows = []
+        for item in (data.get("etf") or {}).get("rows") or []:
+            champ = item.get("champion") or {}
+            if not champ.get("strategy_id"):
+                continue
+            rows.append(
+                {
+                    "rank": len(rows) + 1,
+                    "strategy_id": champ.get("strategy_id"),
+                    "entry_rule": champ.get("entry_rule"),
+                    "exit_rule": champ.get("exit_rule"),
+                    "avg_net_return": champ.get("avg_net_return"),
+                    "win_rate": champ.get("win_rate"),
+                    "completed_trades": champ.get("completed_trades"),
+                    "symbol": item.get("symbol"),
+                    "name": item.get("name"),
+                    "sample_start": champ.get("sample_start"),
+                    "sample_end": champ.get("sample_end"),
+                }
+            )
+        return {"present": True, "asset": "etf", "board": board, "status": "OK" if rows else "NO_QUALIFIED_STRATEGY", "rows": rows[:limit], "message": "ETF 与个股分开排名。"}
+    key_map = {
+        "avg_return": "avg_net_return",
+        "total_profit": "total_net_profit",
+        "win_rate": "win_rate",
+        "payoff": "payoff",
+        "short_cycle": "short_cycle",
+        "long_cycle": "long_cycle",
+        "worst_loss": "avg_net_return",
+    }
+    mapped = key_map.get(board, "avg_net_return")
+    if board == "worst_loss":
+        filtered = filter_catalog(load_catalog(), "drawdown", None, 0, MIN_TRADES, True, "any", limit)
+        rows = []
+        for index, row in enumerate(filtered.get("rows") or []):
+            rows.append(
+                {
+                    "rank": index + 1,
+                    "strategy_id": row.get("strategy_id"),
+                    "entry_rule": row.get("buy"),
+                    "exit_rule": row.get("sell"),
+                    "avg_net_return": row.get("avg_net_return"),
+                    "median_net_return": row.get("median_net_return"),
+                    "total_net_profit": row.get("avg_net_profit") and row.get("trade_count") and float(row["avg_net_profit"]) * int(row["trade_count"]),
+                    "win_rate": row.get("win_rate"),
+                    "payoff": row.get("payoff"),
+                    "profit_factor": row.get("profit_factor"),
+                    "completed_trades": row.get("trade_count"),
+                    "worst_return": row.get("worst_return"),
+                    "avg_holding_sessions": row.get("avg_holding_sessions"),
+                }
+            )
+        return {"present": True, "asset": "stock", "board": board, **filtered, "rows": rows}
+    boards = _page_snapshot().get("boards") or {}
+    panel = boards.get(mapped) or {"status": "NO_QUALIFIED_STRATEGY", "message": "暂无合格策略", "rows": []}
+    rows = []
+    for row in (panel.get("rows") or [])[:limit]:
+        item = dict(row)
+        if "symbol_coverage" not in item and item.get("strategy_id"):
+            path = STOCK_DIR / f"{item['strategy_id']}.json"
+            if path.is_file():
+                try:
+                    raw = json.loads(path.read_text(encoding="utf-8"))
+                except json.JSONDecodeError:
+                    raw = None
+                if isinstance(raw, dict):
+                    trades = raw.get("trades") or []
+                    item["symbol_coverage"] = len({str(trade.get("symbol")) for trade in trades if isinstance(trade, dict) and trade.get("symbol")})
+                    item["profit_factor"] = (raw.get("metrics") or {}).get("profit_factor")
+                    item["median_net_return"] = (raw.get("metrics") or {}).get("median_return")
+        rows.append(item)
+    return {"present": True, "asset": "stock", "board": board, "research_mode": FULL_HISTORY_MODE, **panel, "rows": rows}
+
+
+def archive_legacy_payload() -> Dict[str, Any]:
+    from .factory_run import report_payload as factory_report
+    from .optimizer_lite import summary_payload as lite_summary
+
+    return {
+        "present": True,
+        "experiment_mode": LEGACY_TRAIN_VALIDATION,
+        "message": "以下为历史研究模式归档，不参与 full_history_5y 主榜。",
+        "v2_factory": factory_report(),
+        "optimizer_lite": lite_summary(),
+        "walk_forward": walk_forward_report(),
+    }

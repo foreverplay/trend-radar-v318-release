@@ -87,6 +87,31 @@ HOLD_DAYS = {
     "hold_5": 5, "hold_10": 10, "hold_20": 20, "hold_40": 40, "hold_60": 60, "hold_80": 80, "hold_60_trail2": 60,
 }
 PROFIT_PCT = {"profit_5": 0.05, "profit_8": 0.08, "profit_10": 0.10, "profit_15": 0.15, "profit_20": 0.20}
+# 不放进 EXIT_TEXT，避免网格搜索把每种买入都再乘一遍。只给指定策略使用。
+COMBO_EXIT = {
+    "hold_80_profit_5": (80, 0.05),
+    "hold_80_profit_8": (80, 0.08),
+    "hold_80_profit_10": (80, 0.10),
+    "hold_80_profit_15": (80, 0.15),
+    "hold_80_profit_20": (80, 0.20),
+}
+for _combo_name, (_combo_hold, _combo_pct) in COMBO_EXIT.items():
+    HOLD_DAYS[_combo_name] = _combo_hold
+    PROFIT_PCT[_combo_name] = _combo_pct
+
+
+def exit_text(name: str) -> str:
+    if name in EXIT_TEXT:
+        return EXIT_TEXT[name]
+    pair = COMBO_EXIT.get(name)
+    if not pair:
+        return str(name)
+    hold, pct = pair
+    level = int(pct * 100)
+    return (
+        f"买入当日计为第 1 个交易日。收盘价不低于含费成本的 {level}% 后，下一交易日开盘卖出；"
+        f"否则满 {hold} 个交易日后于下一交易日开盘卖出。不按止盈价模拟盘中成交"
+    )
 INITIAL_ATR = {"atr_1.5": 1.5, "atr_2": 2.0, "atr_2.5": 2.5}
 HIGH_TRAIL = {"trail_high_2": 2.0, "trail_high_3": 3.0}
 CLOSE_TRAIL = {"trend_atr": 2.0, "hold_60_trail2": 2.0}

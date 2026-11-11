@@ -1,6 +1,34 @@
 {
-  "state": "running",
-  "day": "2026-11-06",
-  "message": "正在同步行情并重算红利榜 2026-11-06",
-  "at": "2026-11-07T22:33:21+08:00"
+  "state": "done",
+  "day": "2026-11-10",
+  "message": "2026-11-10 红利榜已导出",
+  "at": "2026-11-10T15:01:39+08:00",
+  "as_of": "2026-11-10",
+  "n_scored": 2909,
+  "grade_counts": {
+    "A": 106,
+    "FILTER": 829,
+    "C": 1501,
+    "B": 470,
+    "A+": 3
+  },
+  "board_counts": {
+    "优质红利": 3,
+    "当前机会": 2,
+    "风险观察": 16
+  },
+  "paths": {
+    "board": "/Users/penglei/Documents/文档/product/trend-radar-v318-release/data/sample/dividend_board_20261110.json",
+    "summary": "/Users/penglei/Documents/文档/product/trend-radar-v318-release/data/sample/dividend_board_20261110_summary.json",
+    "md": "/Users/penglei/Documents/文档/product/trend-radar-v318-release/data/sample/dividend_board_20261110.md"
+  },
+  "elapsed_sec": 226.5,
+  "sync": {
+    "wrote": 16,
+    "skipped": 2893,
+    "missing": 0,
+    "error": 0,
+    "from_seed": 0,
+    "from_db": 16
+  }
 }

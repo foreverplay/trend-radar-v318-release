@@ -1,0 +1,43 @@
+{
+  "version": "1.0",
+  "parent_id": null,
+  "strategy_id": "S_TREND",
+  "strategy_type": "Trend",
+  "status": "research",
+  "entry_flags": [
+    "trend_confirmation"
+  ],
+  "exit_flags": [
+    "structure_break"
+  ],
+  "holding_mode": "fixed",
+  "parameter_space": {},
+  "universe": {
+    "market": "A_share",
+    "boards": null,
+    "exclude_st": true,
+    "exclude_suspended": true,
+    "pit_required": true
+  },
+  "execution": {
+    "signal_time": "after_close",
+    "execution_time": "next_trade_day",
+    "price_model": "next_open"
+  },
+  "portfolio": {
+    "initial_capital": null,
+    "max_positions": null,
+    "max_position_weight": null,
+    "max_industry_weight": null,
+    "reserve_cash_rate": null,
+    "sizing": null
+  },
+  "validation": {
+    "method": "walk_forward",
+    "embargo_sessions": 5
+  },
+  "experiment_id": "E01",
+  "name": "纯趋势策略",
+  "hypothesis": "趋势确认本身是否具有正向预测能力",
+  "delta": null
+}

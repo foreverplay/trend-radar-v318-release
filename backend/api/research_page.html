@@ -10,6 +10,8 @@
     main { padding: 1.25rem; }
     h1 { margin: 0 0 .35rem; font-size: 1.5rem; }
     h2 { margin: 1.4rem 0 .5rem; font-size: 1.1rem; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1.4rem 0 .5rem; }
+    .section-head h2 { margin: 0; }
     p { line-height: 1.5; }
     .muted { color: var(--muted); }
     .banner, .error { background: #3b2f14; color: #fde68a; border: 1px solid #785c1c; padding: .75rem 1rem; border-radius: 8px; }
@@ -22,8 +24,23 @@
     .card b { display: block; font-size: 1.05rem; margin-top: .2rem; }
     .table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); max-height: 70vh; }
     table { width: 100%; border-collapse: collapse; font-size: .85rem; }
-    th, td { padding: .45rem .55rem; border-bottom: 1px solid var(--border); white-space: nowrap; text-align: left; }
+    th, td { padding: .45rem .55rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    table.data-board { table-layout: fixed; width: 100%; }
+    table.data-board th, table.data-board td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    table.data-board th.col-buy, table.data-board td.col-buy { width: 26%; max-width: 22rem; }
+    table.data-board th.col-sell, table.data-board td.col-sell { width: 18%; max-width: 16rem; }
+    table.data-board th.col-num, table.data-board td.col-num { width: 4.2rem; }
+    table.data-board th.col-pct, table.data-board td.col-pct { width: 5.5rem; }
     th { color: var(--muted); position: sticky; top: 0; background: #152033; }
+    a.back-link { color: var(--accent); text-decoration: none; }
+    body.strategy-page #modeNote,
+    body.strategy-page #banner,
+    body.strategy-page #overview,
+    body.strategy-page #leaderboardSection,
+    body.strategy-page #searchEngine,
+    body.strategy-page #etfPanel,
+    body.strategy-page #knowledge,
+    body.strategy-page #legacyArchive { display: none; }
     tr.pick { cursor: pointer; }
     tr.pick.active { outline: 2px solid var(--accent); }
     .chip { font-size: .85rem; }
@@ -48,256 +65,477 @@
     .hero .name { font-size: 1.15rem; font-weight: 650; margin: .2rem 0 .6rem; }
     details { margin-top: 2rem; }
     summary { cursor: pointer; color: var(--muted); font-size: 1rem; }
+    .trade-note { margin: .35rem 0 .5rem; }
+    #trades > .table-wrap { max-height: min(72vh, 720px); }
+    #trades table.data-board tr.trade-expand td {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+      max-width: none;
+      padding: .7rem .65rem 1rem;
+      background: #121820;
+      border-bottom: 2px solid var(--accent);
+    }
+    .trade-expand-body { min-height: 2rem; }
+    td.pnl-up, td.pnl-up span { color: #f87171; font-weight: 600; }
+    td.pnl-down, td.pnl-down span { color: #4ade80; font-weight: 600; }
+    .trade-kline { width: 100%; height: 420px; background: #0e1318; border: 1px solid var(--border); border-radius: 10px; }
+    table.data-board.live-board { table-layout: auto; width: max-content; min-width: 100%; }
+    table.data-board.live-board th, table.data-board.live-board td { width: auto; max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
+    table.data-board.live-board td.col-date { white-space: nowrap; }
+    table.data-board.live-board td.col-name,
+    table.data-board.live-board td.col-industry,
+    table.data-board.live-board td.col-concept,
+    table.data-board.live-board td.col-note { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
+    table.data-board.live-board td.col-note { max-width: 18rem; }
+    table.data-board.live-board td.col-mark { text-align: center; font-weight: 650; }
+    .live-ok { color: #6ee7b7; }
+    .live-no { color: #fca5a5; }
+    details.live-detail { margin: 0; }
+    details.live-detail > summary { cursor: pointer; color: var(--accent); list-style: none; user-select: none; }
+    details.live-detail > summary::-webkit-details-marker { display: none; }
+    details.live-detail[open] > summary { margin-bottom: .35rem; }
+    .live-cond-panel { background: #121a28; border: 1px solid var(--border); border-radius: 8px; padding: .55rem .65rem; white-space: normal; max-width: 42rem; }
+    .live-cond-panel li { margin: .25rem 0; line-height: 1.45; }
+    .live-cond-panel .ok { color: #6ee7b7; }
+    .live-cond-panel .no { color: #fca5a5; }
+    .live-note-panel { background: #121a28; border: 1px solid var(--border); border-radius: 8px; padding: .45rem .6rem; white-space: normal; max-width: 18rem; margin-top: .25rem; }
+    .live-up { color: #f87171; }
+    .live-down { color: #4ade80; }
+    .has-tip { cursor: help; }
+    #uiTooltip {
+      position: fixed;
+      z-index: 10000;
+      max-width: min(32rem, 92vw);
+      padding: .5rem .7rem;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, .45);
+      color: var(--text);
+      font-size: .82rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      pointer-events: none;
+    }
+    #uiTooltip[hidden] { display: none !important; }
   </style>
 </head>
 <body>
 <main>
   <h1>研究实验室</h1>
-  <p class="muted">每笔历史交易单独使用 10 万元。下面的胜率和收益都来自这些独立成交，不是组合账户。</p>
-  <p class="banner" id="banner">正在读取策略结果。</p>
-  <section id="v2"><p class="muted">正在读取 V2 样本外结果。</p></section>
-  <section id="v14"><p class="muted">正在读取股票、ETF 和反向挖掘结果。</p></section>
-  <div id="strategy"></div>
-  <details>
-    <summary>单笔收益榜、胜率榜和上一轮 100 组结果</summary>
-    <section id="answers"></section>
-    <div class="row">
-      <button id="boardReturn" class="active" type="button">平均收益最高</button>
-      <button id="boardWin" type="button">胜率最高</button>
-      <button id="boardMix" type="button">综合优选</button>
-      <button id="boardOos" type="button">样本外表现</button>
-      <button id="optSearch" type="button">启动新一轮组合搜索</button>
+  <p class="muted" id="modeNote">最近五年全历史独立交易回测。每笔 10 万元，不是组合账户收益。</p>
+  <p class="banner" id="banner">正在读取研究概况。</p>
+
+  <section class="chart-card" id="overview"><h2>1. 研究概况</h2><p class="muted">正在读取…</p></section>
+
+  <section class="chart-card" id="leaderboardSection">
+    <div class="section-head"><h2>2. 策略排行榜</h2><button type="button" id="exportLeaderboard">导出表格</button></div>
+    <p class="muted">统一读取 full_history_5y 策略。个股与 ETF 分开排名。</p>
+    <div class="row" id="boardTabs">
+      <button type="button" data-board="avg_return" class="active">单笔平均净收益</button>
+      <button type="button" data-board="total_profit">净利润合计</button>
+      <button type="button" data-board="win_rate">胜率</button>
+      <button type="button" data-board="payoff">盈亏比</button>
+      <button type="button" data-board="worst_loss">最大单笔亏损最小</button>
+      <button type="button" data-board="short_cycle">短周期</button>
+      <button type="button" data-board="long_cycle">长周期</button>
+      <button type="button" data-board="etf" data-asset="etf">ETF 策略</button>
     </div>
-    <div id="board"></div>
-  </details>
-  <details>
-    <summary>研究详情：股票池、每日选股、旧组合账户和运行日志</summary>
-  <p class="muted">旧版组合账户对照大约 12.38%，期末权益大约 112384 元。那是多只股票共用一个账户的结果，不进入上面的独立交易排名。</p>
-  <h2>历史每日股票池</h2>
-  <p class="muted">每个交易日单独重算趋势评级。收益只来自当天 A 级候选的连续账户，不用最后一天的名单回填历史。</p>
-  <div id="universe"><p class="muted">正在读取历史股票池。</p></div>
-  <section class="cards" id="cards"></section>
-  <h2>每日选股</h2>
-  <div class="row">
-    <select id="strategyFilter"><option value="">全部策略</option><option>E01</option><option>E13</option><option>E14</option><option>E16</option></select>
-    <select id="stateFilter"><option value="">全部形态</option></select>
-    <select id="industryFilter"><option value="">全部行业</option></select>
-    <button id="candidateOnly" class="active" type="button">只看筛选通过</button>
-    <button id="exportCsv" type="button">导出 CSV</button>
-    <button id="refreshScreen" type="button">重新计算选股</button>
-  </div>
-  <div id="screen"></div>
-  <div id="stock"></div>
-  <h2>红利 ETF 技术榜</h2>
-  <p class="muted">标记为 DIVIDEND_ETF_TECHNICAL。这不是个股分红质量。</p>
-  <div id="etf"></div>
-  <h2>策略实验</h2>
-  <div id="experiments"></div>
-  <h2>运行历史</h2>
-  <div id="runs"></div>
-  <div id="detail"></div>
-  <h2>V1.0 对照</h2>
-  <div id="plan"></div>
+    <p class="muted" id="prescanNote">打开股票排行榜后，会在后台预扫描这些策略在全市场（排除 ST 和北交所）里符合的标的。</p>
+    <div id="leaderboard"></div>
+  </section>
+
+  <p id="strategyBack" hidden><a class="back-link" href="/research">返回研究实验室</a></p>
+  <section class="chart-card" id="strategy" hidden></section>
+
+  <section class="chart-card" id="searchEngine"><h2>4. 自动搜索引擎</h2><p class="muted">正在读取后台进度…</p></section>
+
+  <section class="chart-card" id="etfPanel"><h2>5. ETF 研究</h2><p class="muted">正在读取 ETF 池…</p></section>
+
+  <section class="chart-card" id="knowledge"><h2>6. 永久知识库</h2><p class="muted">正在读取规律与失败记录…</p></section>
+
+  <details id="legacyArchive">
+    <summary>历史实验归档（训练/验证/样本外/组合账户，仅供查阅）</summary>
+    <p class="muted">不参与 full_history_5y 主榜。展开后从归档接口读取。</p>
+    <div id="legacyBody"><p class="muted">尚未加载。</p></div>
   </details>
 </main>
+<div id="uiTooltip" hidden role="tooltip"></div>
+<script src="/research/assets/echarts.min.js" defer></script>
 <script>
 const text = (value) => value === null || value === undefined || value === "" ? "—" : String(value);
+const attr = (value) => String(value ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const clipTd = (value, className, tip) => {
+  const full = text(value);
+  const body = tip === undefined ? full : text(tip);
+  return `<td class="${className} has-tip" data-tip="${attr(body)}">${full}</td>`;
+};
+const tipTd = (value, className = "", tip, force = false) => {
+  const full = text(value);
+  const body = tip === undefined ? full : text(tip);
+  const forceAttr = force ? ' data-tip-force="1"' : "";
+  const cls = className ? `${className} has-tip` : "has-tip";
+  return `<td class="${cls}"${forceAttr} data-tip="${attr(body)}">${full}</td>`;
+};
+
+let uiTipNode = null;
+
+function initUiTooltips() {
+  const layer = document.getElementById("uiTooltip");
+  if (!layer) return;
+  const hide = () => {
+    layer.hidden = true;
+    uiTipNode = null;
+  };
+  const move = (event) => {
+    if (layer.hidden) return;
+    const pad = 14;
+    let x = event.clientX + pad;
+    let y = event.clientY + pad;
+    layer.style.left = `${x}px`;
+    layer.style.top = `${y}px`;
+    const rect = layer.getBoundingClientRect();
+    if (rect.right > window.innerWidth - 8) x = event.clientX - rect.width - pad;
+    if (rect.bottom > window.innerHeight - 8) y = event.clientY - rect.height - pad;
+    layer.style.left = `${Math.max(8, x)}px`;
+    layer.style.top = `${Math.max(8, y)}px`;
+  };
+  const show = (node, event) => {
+    const tip = node.getAttribute("data-tip");
+    if (!tip || tip === "—") {
+      hide();
+      return;
+    }
+    const force = node.getAttribute("data-tip-force") === "1";
+  const clipped = node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1;
+    if (!force && !clipped) {
+      hide();
+      return;
+    }
+    layer.textContent = tip;
+    layer.hidden = false;
+    uiTipNode = node;
+    move(event);
+  };
+  document.addEventListener("mouseover", (event) => {
+    const node = event.target.closest("[data-tip]");
+    if (!node) {
+      if (uiTipNode && !uiTipNode.contains(event.target)) hide();
+      return;
+    }
+    if (node !== uiTipNode) show(node, event);
+  });
+  document.addEventListener("mousemove", (event) => {
+    if (uiTipNode) move(event);
+  });
+  document.addEventListener("mouseleave", (event) => {
+    if (event.target === document.documentElement) hide();
+  }, true);
+  document.addEventListener("scroll", hide, true);
+}
+
+function refreshTips(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  const nodes = scope === document
+    ? document.querySelectorAll("table.data-board td, table.live-board td, #trades table.data-board td, .bar > span:first-child")
+    : scope.querySelectorAll("table.data-board td, table.live-board td, #trades table.data-board td, .bar > span:first-child");
+  nodes.forEach((cell) => {
+    if (cell.closest("details.live-detail")) return;
+    if (cell.closest("tr.trade-expand")) return;
+    if (cell.classList.contains("col-mark") || cell.classList.contains("col-date")) return;
+    if (cell.hasAttribute("data-tip")) return;
+    const full = (cell.textContent || "").trim();
+    if (!full || full === "—") return;
+    cell.classList.add("has-tip");
+    cell.setAttribute("data-tip", full);
+  });
+}
 const pct = (value) => value === null || value === undefined || Number.isNaN(Number(value)) ? "—" : `${(Number(value) * 100).toFixed(2)}%`;
-let screenPayload = null;
-let candidateOnly = true;
-let optimizerPayload = null;
-let boardKey = "avg_net_return";
+
+function csvCell(value) {
+  const raw = value === null || value === undefined ? "" : String(value);
+  return /[",\r\n]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
+}
+
+function downloadCsv(filename, headers, rows) {
+  const body = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const blob = new Blob([`\uFEFF${body}`], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+function exportLeaderboardTable() {
+  if (!leaderboardRows.length) return;
+  const etf = boardAsset === "etf";
+  const hits = {};
+  document.querySelectorAll("#leaderboard .live-hit").forEach((cell) => {
+    hits[cell.dataset.strategy] = (cell.textContent || "").trim();
+  });
+  const headers = etf
+    ? ["排名", "策略编号", "代码", "名称", "买入规则", "交易数", "覆盖", "样本开始", "样本结束", "胜率", "均收益", "中位", "净利润", "盈亏比", "PF", "最大亏"]
+    : ["排名", "策略编号", "买入规则", "卖出规则", "当前符合", "交易数", "覆盖", "样本开始", "样本结束", "胜率", "均收益", "中位", "净利润", "盈亏比", "PF", "最大亏"];
+  const rows = leaderboardRows.map((row) => etf ? [
+    row.rank, row.strategy_id, row.symbol, row.name, row.entry_rule, row.completed_trades || row.trade_count, row.symbol_coverage, row.sample_start, row.sample_end, pct(row.win_rate), pct(row.avg_net_return), pct(row.median_net_return), yuan(row.total_net_profit), row.payoff == null ? "" : num(row.payoff), row.profit_factor == null ? "" : num(row.profit_factor), pct(row.worst_return),
+  ] : [
+    row.rank, row.strategy_id, row.entry_rule, row.exit_rule, hits[row.strategy_id] || "", row.completed_trades || row.trade_count, row.symbol_coverage, row.sample_start, row.sample_end, pct(row.win_rate), pct(row.avg_net_return), pct(row.median_net_return), yuan(row.total_net_profit), row.payoff == null ? "" : num(row.payoff), row.profit_factor == null ? "" : num(row.profit_factor), pct(row.worst_return),
+  ]);
+  const tab = document.querySelector("#boardTabs button.active");
+  downloadCsv(`策略排行榜-${tab ? tab.textContent.trim() : boardKey}.csv`, headers, rows);
+}
+
+function exportEtfTable() {
+  if (!etfRows.length) return;
+  const headers = ["代码", "名称", "分类", "策略编号", "买入规则", "卖出规则", "均收益", "胜率", "交易数", "说明"];
+  const rows = etfRows.map((row) => {
+    const champ = row.champion || {};
+    return [row.symbol, row.name, row.category, champ.strategy_id, champ.entry_rule, champ.exit_rule, pct(champ.avg_net_return), pct(champ.win_rate), champ.completed_trades, row.reason || ""];
+  });
+  downloadCsv("ETF研究.csv", headers, rows);
+}
+let boardKey = "avg_return";
+let boardAsset = "stock";
 let tradeSide = "all";
 let strategyTrades = [];
 let strategyNames = {};
 let currentStrategyId = "";
-let optimizerTimer = null;
+let pollTimer = null;
+let labSummary = null;
+let leaderboardRows = [];
+let etfRows = [];
+let liveBoardData = null;
+const LIVE_TABS = [
+  ["watch", "待观察"],
+  ["pre_alert", "盘中预警"],
+  ["triggered", "已触发"],
+  ["buy_pending", "待买入"],
+  ["holding", "已持有"],
+  ["exit_pending", "待卖出"],
+  ["skipped", "跳过/失效"],
+];
 
 const yuan = (value) => value === null || value === undefined || Number.isNaN(Number(value)) ? "—" : `${Number(value).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}元`;
-const statusText = (value) => value === "样本外收益为正" || value === "样本外收益不为正" ? `${value}。这是同一套规则在 2025 年以后的已平仓交易，不是季度开始前冻结的验证。` : text(value);
+const num = (value, digits = 2) => value === null || value === undefined || Number.isNaN(Number(value)) ? "—" : Number(value).toFixed(digits);
 
-function cards(overview) {
-  const last = overview.last_backtest;
+function renderOverview(overview) {
+  const root = document.getElementById("overview");
+  if (!overview || !overview.present) {
+    root.innerHTML = `<h2>1. 研究概况</h2><p class="banner">${text((overview && overview.message) || "还没有概况数据")}</p>`;
+    return;
+  }
+  const progress = overview.search_progress || {};
   const items = [
-    ["行情日期", overview.as_of],
-    ["价格口径", overview.price_basis],
-    ["样本数量", overview.symbol_count],
-    ["筛选通过", overview.candidate_count],
-    ["市场环境", overview.market_regime],
-    ["正式回测", "关闭"],
-    ["最近回测", last ? `${last.strategy_id} ${last.validity || ""}` : "还没有"],
-    ["最近收益", last ? pct(last.total_return) : "无"],
-    ["最近回撤", last ? pct(last.max_drawdown) : "无"],
+    ["历史区间", `${text(overview.sample_start)} 至 ${text(overview.sample_end)}`],
+    ["研究模式", text(overview.research_mode)],
+    ["股票策略数", overview.stock_strategy_count],
+    ["ETF 研究数", overview.etf_research_count],
+    ["已完成实验", overview.completed_experiments],
+    ["搜索进度", progress.running ? `${text(progress.done)} / ${text(progress.budget)}（${text(progress.mode)}）` : "空闲"],
+    ["独立交易本金", yuan(overview.capital_per_trade)],
+    ["股票池数量", overview.stock_universe_count],
+    ["策略目录", `${text(overview.catalog_strategies)} 套，条件组合 ${text(overview.catalog_unique_conditions)} 种`],
   ];
-  document.getElementById("cards").innerHTML = items.map(([name, value]) => `<div class="card"><span class="muted">${name}</span><b>${text(value)}</b></div>`).join("");
+  root.innerHTML = `<h2>1. 研究概况</h2><p class="muted">${text(overview.research_contract)}</p><div class="cards">${items.map(([name, value]) => `<div class="card"><span class="muted">${name}</span><b>${text(value)}</b></div>`).join("")}</div>`;
 }
 
-function selectedRows() {
-  const rows = (screenPayload && screenPayload.rows) || [];
-  const strategy = document.getElementById("strategyFilter").value;
-  const state = document.getElementById("stateFilter").value;
-  const industry = document.getElementById("industryFilter").value;
-  return rows.filter((row) => {
-    if (candidateOnly && !row.screening_candidate) return false;
-    if (strategy && !(row.strategies || []).includes(strategy)) return false;
-    if (state && row.entry_state !== state) return false;
-    if (industry && row.industry !== industry) return false;
-    return true;
+let prescanTimer = null;
+
+function paintPrescan(status) {
+  const note = document.getElementById("prescanNote");
+  const hits = (status && status.hits) || {};
+  document.querySelectorAll(".live-hit").forEach((cell) => {
+    const hit = hits[cell.dataset.strategy];
+    if (!hit) {
+      cell.textContent = status && status.running ? "扫描中" : "—";
+      return;
+    }
+    const triggered = Number(hit.triggered || 0) + Number(hit.buy_pending || 0);
+    cell.textContent = `触发${triggered} / 观察${hit.watch || 0}`;
   });
-}
-
-function fillFilters() {
-  const rows = (screenPayload && screenPayload.rows) || [];
-  const states = [...new Set(rows.map((row) => row.entry_state).filter(Boolean))];
-  const industries = [...new Set(rows.map((row) => row.industry).filter(Boolean))];
-  document.getElementById("stateFilter").innerHTML = `<option value="">全部形态</option>${states.map((item) => `<option>${item}</option>`).join("")}`;
-  document.getElementById("industryFilter").innerHTML = `<option value="">全部行业</option>${industries.map((item) => `<option>${item}</option>`).join("")}`;
-}
-
-function renderScreen() {
-  const root = document.getElementById("screen");
-  if (!screenPayload || !screenPayload.present) {
-    root.innerHTML = `<p class="banner">${text(screenPayload && screenPayload.message || "没有选股结果")}</p>`;
-    document.getElementById("etf").innerHTML = "<p class='muted'>没有红利 ETF 技术榜。</p>";
+  if (!note || !status) return;
+  if (status.running) {
+    note.textContent = `全市场预扫描进行中（排除 ST、北交所，不额外按 A 评级过滤）：${status.done || 0}/${status.total || "?"} ${status.strategy_id || ""}。打开策略详情不会等待这次扫描。`;
     return;
   }
-  const rows = selectedRows();
-  const columns = ["rank", "symbol", "name", "industry", "close", "return_20", "return_60", "rs20", "rs60", "industry_rs20", "adx14", "atr_percent", "vol_ratio_20", "amount_ma20", "score", "entry_state", "stop_reference", "strategies"];
-  const head = `<tr>${columns.map((column) => `<th>${column}</th>`).join("")}</tr>`;
-  const body = rows.map((row, index) => `<tr class="pick" data-index="${index}">${columns.map((column) => `<td>${column === "strategies" ? (row.strategies || []).join(",") : column.startsWith("return_") || column === "rs20" || column === "rs60" || column === "industry_rs20" || column === "atr_percent" ? pct(row[column]) : text(row[column])}</td>`).join("")}</tr>`).join("");
-  root.innerHTML = `<p class="muted">${text(screenPayload.message)} 日期 ${text(screenPayload.as_of)}，显示 ${rows.length} 行。</p><div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
-  root.querySelectorAll("tr.pick").forEach((tr) => {
-    tr.onclick = () => {
-      const row = rows[Number(tr.dataset.index)];
-      document.getElementById("stock").innerHTML = `<h2>${text(row.symbol)} ${text(row.name)}</h2><pre>${JSON.stringify(row, null, 2)}</pre>`;
+  if (status.finished_at) {
+    note.textContent = `全市场预扫描已完成 ${status.finished_at}，行情日 ${text(status.as_of)}，覆盖 ${text(status.universe)} 只。${status.error ? " " + status.error : ""}`;
+  }
+}
+
+async function pollPrescan() {
+  const status = await fetch("/api/research/lab/live/prescan").then((response) => response.json()).catch(() => null);
+  paintPrescan(status);
+  if (status && status.running) {
+    if (!prescanTimer) prescanTimer = setInterval(pollPrescan, 4000);
+    return;
+  }
+  if (prescanTimer) {
+    clearInterval(prescanTimer);
+    prescanTimer = null;
+    if (currentStrategyId) loadLiveBoard(currentStrategyId);
+  }
+}
+
+async function startPrescan() {
+  if (boardAsset !== "stock") return;
+  await fetch(`/api/research/lab/live/prescan?board=${encodeURIComponent(boardKey)}&limit=40`, { method: "POST" }).catch(() => null);
+  await fetch("/api/research/lab/live/poll", { method: "POST" }).catch(() => null);
+  pollPrescan();
+}
+
+async function renderLeaderboard() {
+  const root = document.getElementById("leaderboard");
+  root.textContent = "正在读取排行榜。";
+  const data = await fetch(`/api/research/lab/leaderboard?board=${encodeURIComponent(boardKey)}&asset=${encodeURIComponent(boardAsset)}&limit=40`).then((response) => response.json());
+  if (!data.present) {
+    leaderboardRows = [];
+    root.innerHTML = `<p class="banner">${text(data.message || data.reason || "暂无排行榜")}</p>`;
+    return;
+  }
+  const rows = data.rows || [];
+  leaderboardRows = rows;
+  const etf = boardAsset === "etf";
+  root.innerHTML = `<p class="muted">${text(data.message || data.note || "")} 显示 ${rows.length} 条。省略列指向文字即可弹出全文。</p><div class="table-wrap"><table class="data-board"><thead><tr>
+    <th class="col-num">排名</th><th class="col-buy">${etf ? "ETF / 规则" : "买入规则"}</th>${etf ? "" : '<th class="col-sell">卖出规则</th>'}${etf ? "" : '<th class="col-num">当前符合</th>'}<th class="col-num">交易数</th><th class="col-num">覆盖</th><th>年份</th><th class="col-pct">胜率</th><th class="col-pct">均收益</th><th class="col-pct">中位</th><th class="col-pct">净利</th><th class="col-num">盈亏比</th><th class="col-num">PF</th><th class="col-pct">最大亏</th>
+  </tr></thead><tbody>${rows.map((row) => {
+    const etfBuy = `${text(row.symbol)} ${text(row.name)} · ${text(row.entry_rule)}`;
+    return `<tr class="pick" data-strategy="${text(row.strategy_id)}"><td class="col-num">${text(row.rank)}</td>${clipTd(etf ? etfBuy : row.entry_rule, "col-buy")}${etf ? "" : clipTd(row.exit_rule, "col-sell")}${etf ? "" : `<td class="col-num live-hit" data-strategy="${text(row.strategy_id)}">—</td>`}<td class="col-num">${text(row.completed_trades || row.trade_count)}</td><td class="col-num">${text(row.symbol_coverage)}</td>${tipTd(`${text(row.sample_start)}～${text(row.sample_end)}`, "", `${row.sample_start}～${row.sample_end}`)}<td class="col-pct">${pct(row.win_rate)}</td><td class="col-pct">${pct(row.avg_net_return)}</td><td class="col-pct">${pct(row.median_net_return)}</td>${tipTd(yuan(row.total_net_profit), "col-pct")}<td class="col-num">${row.payoff == null ? "—" : num(row.payoff)}</td><td class="col-num">${row.profit_factor == null ? "—" : num(row.profit_factor)}</td><td class="col-pct">${pct(row.worst_return)}</td></tr>`;
+  }).join("") || `<tr><td colspan="14">暂无合格策略</td></tr>`}</tbody></table></div>`;
+  root.querySelectorAll("tr.pick").forEach((row) => {
+    if (row.dataset.strategy) row.onclick = () => openStrategyPage(row.dataset.strategy);
+  });
+  if (!etf) startPrescan();
+  refreshTips(root);
+}
+
+function renderSearchEngine(summary) {
+  const root = document.getElementById("searchEngine");
+  const progress = (summary && summary.progress) || {};
+  const stock = (summary && summary.stock) || {};
+  const running = !!(summary && summary.running);
+  root.innerHTML = `<h2>4. 自动搜索引擎</h2>
+    <p class="muted">展示后台真实进度，不用模拟条。</p>
+    <div class="cards">
+      <div class="card"><span class="muted">当前任务</span><b>${running ? "运行中" : "空闲"}</b></div>
+      <div class="card"><span class="muted">算法</span><b>${text(progress.mode || "—")}</b></div>
+      <div class="card"><span class="muted">进度</span><b>${text(progress.done)} / ${text(progress.budget)}</b></div>
+      <div class="card"><span class="muted">已入库策略</span><b>${text(stock.stored)}</b></div>
+      <div class="card"><span class="muted">探索（&lt;30笔）</span><b>${text(((stock.boards || {}).explore || {}).rows ? ((stock.boards || {}).explore || {}).rows.length : 0)}</b></div>
+    </div>
+    <div class="row">
+      <button type="button" id="startV14Search">启动股票网格搜索（10000 组）</button>
+      <button type="button" id="startV14Fast">启动短持有搜索（fast）</button>
+    </div>`;
+  document.getElementById("startV14Search").onclick = async () => {
+    document.getElementById("banner").textContent = "正在启动股票网格搜索。";
+  const body = await fetch("/api/research/v14/search?budget=10000&mode=grid", { method: "POST" }).then((response) => response.json());
+    document.getElementById("banner").textContent = body.message || "搜索状态已返回。";
+    if (body.started || body.running) pollLab();
+  };
+  document.getElementById("startV14Fast").onclick = async () => {
+    document.getElementById("banner").textContent = "正在启动 fast 搜索。";
+    const body = await fetch("/api/research/v14/search?budget=2000&mode=fast", { method: "POST" }).then((response) => response.json());
+    document.getElementById("banner").textContent = body.message || "搜索状态已返回。";
+    if (body.started || body.running) pollLab();
+  };
+}
+
+function renderEtfPanel(summary) {
+  const root = document.getElementById("etfPanel");
+  const etf = (summary && summary.etf) || {};
+  const cache = (summary && summary.etf_cache) || {};
+    const rows = etf.rows || [];
+    etfRows = rows;
+    const search = etf.search || {};
+    const progress = search.total ? `策略回测 ${text(search.done)}/${text(search.total)}${search.current ? `，当前 ${text(search.current)}` : ""}${search.running ? "，进行中" : ""}。` : "";
+    root.innerHTML = `<div class="section-head"><h2>5. ETF 研究</h2><button type="button" id="exportEtf">导出表格</button></div>
+    <p class="muted">${text(etf.universe_note)} ${text(etf.rule_note)}</p>
+    <p class="muted">${progress}${cache.listed ? `现货 ${text(cache.listed)} 只，本地缺行情 ${text(cache.missing)} 只，本次写入 ${text(cache.added)} 只。` : ""}</p>
+    <div class="table-wrap"><table class="data-board"><thead><tr><th>ETF</th><th class="col-num">分类</th><th class="col-buy">冠军策略</th><th class="col-pct">均收益</th><th class="col-pct">胜率</th><th class="col-num">交易</th><th></th></tr></thead><tbody>
+      ${rows.map((row) => {
+        const champ = row.champion || {};
+        const rule = `${text(champ.entry_rule)} → ${text(champ.exit_rule)}`;
+        return `<tr class="pick" data-strategy="${text(champ.strategy_id)}">${tipTd(`${text(row.symbol)} ${text(row.name)}`, "", `${row.symbol} ${row.name}`)}<td class="col-num">${text(row.category)}</td>${clipTd(rule, "col-buy")}<td class="col-pct">${pct(champ.avg_net_return)}</td><td class="col-pct">${pct(champ.win_rate)}</td><td class="col-num">${text(champ.completed_trades)}</td><td><button type="button" data-strategy="${text(champ.strategy_id)}">明细</button></td></tr>`;
+      }).join("") || `<tr><td colspan="7">还没有 ETF 独立策略结果</td></tr>`}
+    </tbody></table></div>`;
+  root.querySelectorAll("[data-strategy]").forEach((node) => {
+    const id = node.dataset.strategy;
+    if (id && id.startsWith("V")) node.onclick = (event) => {
+      event.stopPropagation();
+      openStrategyPage(id);
     };
   });
-  const etf = screenPayload.dividend_etf || [];
-  document.getElementById("etf").innerHTML = etf.length
-    ? `<div class="table-wrap"><table><thead><tr><th>代码</th><th>名称</th><th>收盘</th><th>20日</th><th>60日</th><th>RS60</th><th>技术分</th><th>形态</th><th>标记</th></tr></thead><tbody>${etf.map((row) => `<tr><td>${text(row.symbol)}</td><td>${text(row.name)}</td><td>${text(row.close)}</td><td>${pct(row.return_20)}</td><td>${pct(row.return_60)}</td><td>${pct(row.rs60)}</td><td>${text(row.technical_score)}</td><td>${text(row.entry_state)}</td><td>${text(row.label)}</td></tr>`).join("")}</tbody></table></div>`
-    : "<p class='muted'>红利 ETF 还没有核对通过的不复权行情。</p>";
+  refreshTips(root);
+  const exportEtf = document.getElementById("exportEtf");
+  if (exportEtf) exportEtf.onclick = exportEtfTable;
+  if (search.running && !window.__etfTimer) {
+    window.__etfTimer = setInterval(async () => {
+      const next = await fetch("/api/research/v14/summary").then((response) => response.json()).catch(() => null);
+      if (!next) return;
+      renderEtfPanel(next);
+      const still = next.etf && next.etf.search && next.etf.search.running;
+      if (!still) {
+        clearInterval(window.__etfTimer);
+        window.__etfTimer = null;
+      }
+    }, 8000);
+  }
 }
 
-function renderExperiments(payload) {
-  const rows = payload.strategies || [];
-  document.getElementById("experiments").innerHTML = `<div class="table-wrap"><table><thead><tr><th>实验</th><th>假设</th><th>数据依赖</th><th>状态</th><th>有效性</th><th></th></tr></thead><tbody>${rows.map((row) => `<tr><td>${text(row.strategy_id)} ${text(row.name)}</td><td>${text(row.hypothesis)}</td><td>${text(row.needs)}</td><td>${text(row.status)}</td><td>${text(row.validity)}</td><td><button type="button" data-run="${row.strategy_id}">运行回测</button></td></tr>`).join("")}</tbody></table></div>`;
-  document.querySelectorAll("button[data-run]").forEach((button) => {
-    button.onclick = async () => {
-      button.disabled = true;
-      document.getElementById("banner").textContent = `正在运行 ${button.dataset.run}。收益只会来自完成后的成交文件。`;
-      const response = await fetch(`/api/research/experiments/${button.dataset.run}/run?mode=auto`, { method: "POST" });
-      const body = await response.json();
-      document.getElementById("banner").textContent = body.reason || `${body.strategy_id} ${body.run_status} ${body.validity || ""}`;
-      await load();
+function renderKnowledge(payload) {
+  const root = document.getElementById("knowledge");
+  if (!payload || !payload.present) {
+    root.innerHTML = `<h2>6. 永久知识库</h2><p class="banner">还没有知识库数据。</p>`;
+    return;
+  }
+  const patterns = (payload.effective_patterns || []).map((item) => `<li>${text(item.text)} · 提升倍数 ${item.lift == null ? "—" : num(item.lift)} · 样本 ${text(item.high_count)}</li>`).join("");
+  root.innerHTML = `<h2>6. 永久知识库</h2>
+    <p class="muted">${text(payload.lineage)} ${text(payload.dedup && payload.dedup.note)}</p>
+    <h3>历史有效规律（反向挖掘统计）</h3>
+    <ul>${patterns || "<li>暂无</li>"}</ul>
+    <p class="muted">${text(payload.reverse_method)}</p>
+    <h3>失败策略样例</h3>
+    <div class="table-wrap"><table class="data-board"><thead><tr><th class="col-num">策略</th><th class="col-buy">买入</th><th class="col-sell">卖出</th><th class="col-num">交易</th><th class="col-pct">均收益</th><th>原因</th></tr></thead><tbody>${(payload.failed_strategies || []).slice(0, 15).map((row) => `<tr>${tipTd(row.strategy_id, "col-num")}${clipTd(row.buy, "col-buy")}${clipTd(row.sell, "col-sell")}<td class="col-num">${text(row.trade_count)}</td><td class="col-pct">${pct(row.avg_net_return)}</td>${clipTd(row.reason, "col-buy")}</tr>`).join("") || `<tr><td colspan="6">暂无</td></tr>`}</tbody></table></div>`;
+  refreshTips(root);
+}
+
+async function loadLegacyArchive() {
+  const box = document.getElementById("legacyBody");
+  if (box.dataset.loaded === "1") return;
+  box.textContent = "正在读取归档。";
+  const data = await fetch("/api/research/archive/legacy").then((response) => response.json()).catch(() => ({ present: false }));
+  box.innerHTML = `<p class="muted">${text(data.message)}</p><pre>${text(JSON.stringify({ v2: (data.v2_factory || {}).present, optimizer: (data.optimizer_lite || {}).present, walk_forward: !!data.walk_forward }, null, 2))}</pre><p class="muted">完整 JSON 可通过 /api/research/archive/legacy 获取；组合账户、训练验证运行仍可通过 /api/research/runs 查询。</p>`;
+  box.dataset.loaded = "1";
+}
+
+function bindBoardTabs() {
+  document.querySelectorAll("#boardTabs button").forEach((button) => {
+    button.onclick = () => {
+      boardKey = button.dataset.board || "avg_return";
+      boardAsset = button.dataset.asset === "etf" ? "etf" : "stock";
+      document.querySelectorAll("#boardTabs button").forEach((node) => node.classList.toggle("active", node === button));
+      renderLeaderboard();
     };
   });
 }
 
-function renderRuns(payload) {
-  const runs = payload.runs || [];
-  document.getElementById("runs").innerHTML = `<div class="table-wrap"><table><thead><tr><th>run</th><th>策略</th><th>状态</th><th>有效性</th><th>说明</th></tr></thead><tbody>${runs.map((run) => `<tr class="pick" data-run="${run.run_id}"><td>${text(run.run_id)}</td><td>${text(run.strategy_id)}</td><td>${text(run.status)}</td><td>${text(run.validity)}</td><td>${text(run.reason || (run.validity === "SURVIVORSHIP_BIASED" ? "探索成交，不是全市场无偏收益" : ""))}</td></tr>`).join("")}</tbody></table></div>`;
-  document.querySelectorAll("#runs tr.pick").forEach((tr) => {
-    tr.onclick = () => showRun(tr.dataset.run);
-  });
-}
-
-async function showRun(runId) {
-  const [detail, metrics, trades, equity] = await Promise.all([
-    fetch(`/api/research/runs/${runId}`).then((response) => response.json()),
-    fetch(`/api/research/runs/${runId}/metrics`).then((response) => response.json()),
-    fetch(`/api/research/runs/${runId}/trades?page_size=20`).then((response) => response.json()),
-    fetch(`/api/research/runs/${runId}/equity?page_size=20`).then((response) => response.json()),
-  ]);
-  const numbers = !metrics.present
-    ? text(metrics.message)
-    : Number(metrics.metrics.n_fills) === 0
-      ? "这笔运行没有成交，期末仍是初始资金。页面没有另算收益。"
-      : `期末权益 ${text(metrics.metrics.final_equity)}，收益 ${pct(metrics.metrics.total_return)}，回撤 ${pct(metrics.metrics.max_drawdown)}，成交 ${text(metrics.metrics.n_fills)}。${text(metrics.message)}`;
-  const tradeRows = (trades.rows || []).slice(0, 20);
-  document.getElementById("detail").innerHTML = `<h2>${text(runId)}</h2><p class="${detail.validity === "SURVIVORSHIP_BIASED" ? "banner" : "muted"}">${numbers}</p><p class="muted">${(detail.limitations || []).join(" ")}</p><div class="table-wrap"><table><thead><tr>${tradeRows[0] ? Object.keys(tradeRows[0]).map((key) => `<th>${key}</th>`).join("") : ""}</tr></thead><tbody>${tradeRows.map((row) => `<tr>${Object.values(row).map((value) => `<td>${text(value)}</td>`).join("")}</tr>`).join("")}</tbody></table></div><p class="muted">权益文件 ${equity.present ? equity.total + " 行" : "没有"}。页面不另算曲线。</p>`;
-}
-
-function renderUniverse(payload) {
-  const root = document.getElementById("universe");
-  if (!payload || !payload.present) {
-    root.innerHTML = `<p class="muted">${text((payload && payload.message) || "还没有按历史交易日重算的股票池。")}</p>`;
-    return;
-  }
-  const labels = (payload.labels || []).join("、");
-  const recent = payload.recent || [];
-  const board = payload.leaderboard;
-  const activity = payload.activity;
-  const boardRows = board && board.runs ? board.runs.slice(0, 12) : [];
-  const trades = activity && activity.pairing === "fifo_equal_quantity" ? activity.closed_trades || [] : [];
-  const book = activity && activity.recent_book ? activity.recent_book : [];
-  root.innerHTML = `
-    <p class="${labels.includes("SURVIVORSHIP_BIASED") ? "banner" : "muted"}">${text(labels)}。样本 ${text(payload.symbols)} 只，区间 ${text(payload.start)} 至 ${text(payload.built_through)}，基准 ${text(payload.benchmark)}，配置 ${text(payload.config_version)}。A 级数量最少 ${text(payload.min_count)}，最多 ${text(payload.max_count)}。</p>
-    <p class="muted">${text(payload.message)}</p>
-    <div class="table-wrap"><table><thead><tr><th>交易日</th><th>A级数量</th><th>新进入</th><th>跌出</th></tr></thead><tbody>
-      ${recent.map((row) => `<tr><td>${text(row.trade_date)}</td><td>${text(row.count)}</td><td>${text((row.entered || []).join(" "))}</td><td>${text((row.exited || []).join(" "))}</td></tr>`).join("")}
-    </tbody></table></div>
-    ${board ? `<h2>动态股票池回测</h2><p class="muted">${text(board.message)} 完成 ${text(board.completed)} / ${text(board.tested)}。</p>
-      <div class="table-wrap"><table><thead><tr><th>规则</th><th>卖出</th><th>累计收益</th><th>回撤</th><th>期末权益</th><th>成交笔数</th></tr></thead><tbody>
-        ${boardRows.map((row) => `<tr class="pick" data-run="${text(row.run_id)}"><td>${text(row.entry)}</td><td>${text(row.exit)}</td><td>${pct(row.total_return)}</td><td>${pct(row.max_drawdown)}</td><td>${text(row.final_equity)}</td><td>${text(row.trade_count)}</td></tr>`).join("")}
-      </tbody></table></div>` : `<p class="muted">还没有用每日股票池跑完连续账户。</p>`}
-    ${activity ? `<h2>账户里的买卖</h2><p class="muted">${text(activity.message)} 期末权益 ${text(activity.final_equity)}，累计收益 ${pct(activity.total_return)}。最后持仓 ${text((activity.final_holdings || []).join(" ") || "空仓")}。</p>
-      <div class="table-wrap"><table><thead><tr><th>日期</th><th>买入</th><th>卖出</th><th>持仓</th></tr></thead><tbody>
-        ${book.map((row) => `<tr><td>${text(row.trade_date)}</td><td>${text((row.buys || []).map((item) => `${item.symbol}(${item.grade || "-"})`).join(" "))}</td><td>${text((row.sells || []).map((item) => `${item.symbol}(${item.grade || "-"})`).join(" "))}</td><td>${text((row.holdings || []).join(" "))}</td></tr>`).join("")}
-      </tbody></table></div>
-      <div class="table-wrap"><table><thead><tr><th>股票</th><th>买入日</th><th>买入评级</th><th>卖出日</th><th>卖出评级</th><th>盈亏</th></tr></thead><tbody>
-        ${trades.map((row) => `<tr><td>${text(row.symbol)}</td><td>${text(row.buy_date)}</td><td>${text(row.buy_grade)}</td><td>${text(row.sell_date)}</td><td>${text(row.sell_grade)}</td><td>${text(row.net)}</td></tr>`).join("")}
-      </tbody></table></div>
-      ${activity.pairing !== "fifo_equal_quantity" ? `<p class="muted">买卖数量没有配平，页面不编造单笔盈亏。</p>` : ""}` : ""}
-  `;
-  root.querySelectorAll("tr.pick").forEach((row) => {
-    row.onclick = () => showRun(row.dataset.run);
-  });
-}
-
-function answerCard(title, row, emptyText) {
-  if (!row) return `<article class="hero"><h2>${title}</h2><p class="banner">${emptyText}</p></article>`;
-  const band = row.win_rate_low === null || row.win_rate_low === undefined ? "" : `胜率置信区间 ${pct(row.win_rate_low)} 到 ${pct(row.win_rate_high)}。`;
-  const pace = row.avg_holding_sessions ? `<p class="muted">平均持有 ${Number(row.avg_holding_sessions).toFixed(1)} 个交易日，单笔净收益 ${pct(row.avg_net_return)}。卖出后若立刻再用这 10 万元，折算年化 ${pct(row.annualized_reuse)}。下一笔信号通常不会马上出现，所以这不是已经实现的账户年化。</p>` : "";
-  return `<article class="hero"><h2>${title}</h2><p class="name">策略名称：${text(row.strategy_name)}</p><p>买入规则：${text(row.entry_rule)}</p><p>卖出规则：${text(row.exit_rule)}</p><p>筛选：${text(row.filter)}</p>${pace}<div class="cards"><div class="card"><span class="muted">平均胜率</span><b>${pct(row.win_rate)}</b></div><div class="card"><span class="muted">平均单笔净收益</span><b>${pct(row.avg_net_return)}</b></div><div class="card"><span class="muted">平均每笔净利润</span><b>${yuan(row.avg_net_profit)}</b></div><div class="card"><span class="muted">盈亏比</span><b>${row.payoff === null || row.payoff === undefined ? "—" : Number(row.payoff).toFixed(2)}</b></div><div class="card"><span class="muted">完整交易次数</span><b>${text(row.completed_trades)}</b></div><div class="card"><span class="muted">验证状态</span><b>${statusText(row.validation_status)}</b></div></div><p class="muted">${band}数据范围 ${text(row.sample_start)} 至 ${text(row.sample_end)}。每次投入 100000 元。</p><button type="button" data-strategy="${text(row.strategy_id)}">查看买卖和交易明细</button></article>`;
-}
-
-function renderAnswers(payload) {
-  const root = document.getElementById("answers");
-  if (!payload || !payload.present) {
-    root.innerHTML = `<p class="banner">${text((payload && payload.message) || "还没有独立交易结果。")}</p>`;
-    return;
-  }
-  const answers = payload.answers || {};
-  const oos = answers.best_oos || {};
-  const pooled = oos.pooled || {};
-  const ret = answers.best_return;
-  const oosDetail = oos.status === "OK"
-    ? `<p>最近冻结的买入规则：${text(oos.entry_rule)}</p><p>卖出规则：${text(oos.exit_rule)}</p><p>筛选：${text(oos.filter)}</p><div class="cards"><div class="card"><span class="muted">样本外胜率</span><b>${pct(pooled.win_rate)}</b></div><div class="card"><span class="muted">样本外平均净收益</span><b>${pct(pooled.avg_net_return)}</b></div><div class="card"><span class="muted">样本外交易次数</span><b>${text(pooled.completed_trades)}</b></div></div><button type="button" data-strategy="${text(oos.strategy_id)}">查看这套冻结规则</button>`
-    : `<p class="muted">${text(oos.note)}</p>${pooled.completed_trades ? `<p class="muted">冻结规则在后续季度合计 ${text(pooled.completed_trades)} 笔，平均净收益 ${pct(pooled.avg_net_return)}，胜率 ${pct(pooled.win_rate)}。这组结果没有达到合格线，不称为已验证策略。</p>` : ""}`;
-  root.innerHTML = `<p class="muted">${text((payload.labels || []).join("、"))}。${text(payload.message)}</p><div class="heroes">${answerCard("历史最佳买卖策略", ret, "暂无至少 30 笔完整交易的策略")}${answerCard("哪套胜率最高", answers.best_win_rate, "暂无合格策略")}<article class="hero"><h2>哪套在后来的行情里仍然有效</h2><p class="${oos.status === "OK" ? "muted" : "banner"}">${text(oos.message || "暂无合格策略")}</p>${oosDetail}</article></div>${ret && Number(ret.avg_net_return) <= 0 ? `<p class="banner">目前没有平均收益为正的规则。上面只是样本足够的策略里，平均亏损较小的一套。</p>` : ""}`;
-  root.querySelectorAll("button[data-strategy]").forEach((button) => {
-    button.onclick = () => showStrategy(button.dataset.strategy);
-  });
-}
-
-function renderBoard() {
-  const root = document.getElementById("board");
-  const payload = optimizerPayload;
-  if (!payload || !payload.present) {
-    root.innerHTML = "";
-    return;
-  }
-  if (boardKey === "oos") {
-    const quarters = (((payload.answers || {}).best_oos || {}).quarters) || [];
-    root.innerHTML = `<p class="muted">每一行都是该季度开始前冻结的规则，再用该季度的新信号做验证。和全历史排名不是同一件事。</p><div class="table-wrap"><table><thead><tr><th>季度</th><th>策略</th><th>买入</th><th>卖出</th><th>样本外胜率</th><th>样本外平均净收益</th><th>交易次数</th><th>状态</th></tr></thead><tbody>${quarters.map((row) => `<tr class="pick" data-strategy="${text(row.strategy_id)}"><td>${text(row.quarter)}</td><td>${text(row.strategy_id)}</td><td>${text(row.entry_label)}</td><td>${text(row.exit_label)}</td><td>${pct(row.test_win_rate)}</td><td>${pct(row.test_avg_net_return)}</td><td>${text(row.test_trade_count)}</td><td>${row.status === "FROZEN" ? text(row.test_conclusion) : "暂无合格策略"}</td></tr>`).join("")}</tbody></table></div>`;
-  } else {
-    const board = (payload.boards || {})[boardKey] || { status: "NO_QUALIFIED_STRATEGY", message: "暂无合格策略", rows: [] };
-    const rows = board.rows || [];
-    root.innerHTML = `<p class="${board.status === "OK" ? "muted" : "banner"}">${board.status === "OK" ? text(board.message) : "暂无合格策略"}</p><div class="table-wrap"><table><thead><tr><th>排名</th><th>策略名称</th><th>胜率</th><th>平均净收益</th><th>交易次数</th></tr></thead><tbody>${rows.slice(0, 12).map((row) => `<tr class="pick" data-strategy="${text(row.strategy_id)}"><td>${text(row.rank)}</td><td>${text(row.entry_rule)} → ${text(row.exit_rule)}</td><td>${pct(row.win_rate)}</td><td>${pct(row.avg_net_return)}</td><td>${text(row.completed_trades)}</td></tr>`).join("")}</tbody></table></div>`;
-  }
-  root.querySelectorAll("tr.pick").forEach((row) => {
-    if (row.dataset.strategy && row.dataset.strategy !== "—") row.onclick = () => showStrategy(row.dataset.strategy);
-  });
+function pollLab() {
+  if (pollTimer) clearInterval(pollTimer);
+  let ticks = 0;
+  pollTimer = setInterval(async () => {
+    ticks += 1;
+    await load(false);
+    const running = labSummary && labSummary.running;
+    const caching = labSummary && labSummary.etf_cache && labSummary.etf_cache.running;
+    if ((!running && !caching) || ticks > 240) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }, 5000);
 }
 
 function stockLabel(symbol) {
@@ -305,10 +543,21 @@ function stockLabel(symbol) {
   return name && name !== symbol ? `${name} ${symbol}` : text(symbol);
 }
 
+function pnlClass(value) {
+  const n = Number(value);
+  if (Number.isNaN(n)) return "";
+  return n >= 0 ? "pnl-up" : "pnl-down";
+}
+
+function tradeKey(symbol, buyDate) {
+  return `${symbol}|${buyDate}`;
+}
+
 function renderTrades() {
   const rows = strategyTrades.filter((row) => tradeSide === "all" ? true : tradeSide === "win" ? Number(row.net) > 0 : Number(row.net) < 0);
   const box = document.getElementById("trades");
   if (!box) return;
+  clearTradeChart();
   const symbols = [];
   rows.forEach((row) => { if (!symbols.includes(row.symbol)) symbols.push(row.symbol); });
   const chips = symbols.map((symbol) => {
@@ -316,10 +565,27 @@ function renderTrades() {
     const wins = mine.filter((row) => Number(row.net) > 0).length;
     return `<button type="button" class="chip" data-symbol="${text(symbol)}">${stockLabel(symbol)} · ${mine.length}笔 · 盈利${wins}</button>`;
   }).join("");
-  box.innerHTML = `<p>买过 ${symbols.length} 只股票，下面 ${rows.length} 笔。每笔单独使用 100000 元。点一行或上面的股票，看这笔的买卖点。</p><div class="row">${chips}</div><div class="table-wrap"><table><thead><tr><th>股票</th><th>信号日</th><th>买入日</th><th>买入价</th><th>卖出日</th><th>卖出价</th><th>卖出原因</th><th>净利润</th><th>净收益率</th></tr></thead><tbody>${rows.map((row) => `<tr class="pick" data-symbol="${text(row.symbol)}" data-buy="${text(row.buy_date)}"><td>${stockLabel(row.symbol)}</td><td>${text(row.signal_date)}</td><td>${text(row.buy_date)}</td><td>${Number(row.buy_price).toFixed(3)}</td><td>${text(row.sell_date)}</td><td>${Number(row.sell_price).toFixed(3)}</td><td>${text(row.sell_reason)}</td><td>${yuan(row.net)}</td><td>${pct(row.net_return)}</td></tr>`).join("")}</tbody></table></div><div id="chart"></div>`;
+  box.innerHTML = `<p>买过 ${symbols.length} 只股票，下面 ${rows.length} 笔。每笔单独使用 100000 元。点一行，在该行下方展开日 K 与买卖点；再点同一行可收起。</p><div class="row">${chips}</div><div class="table-wrap"><table class="data-board trades-table"><thead><tr><th>股票</th><th>信号日</th><th>买入日</th><th>买入价</th><th>卖出日</th><th>卖出价</th><th class="col-sell">卖出原因</th><th>净利润</th><th>净收益率</th></tr></thead><tbody>${rows.map((row) => {
+    const label = stockLabel(row.symbol);
+    const netTone = pnlClass(row.net);
+    const retTone = pnlClass(row.net_return);
+    const key = tradeKey(row.symbol, row.buy_date);
+    return `<tr class="pick" data-key="${attr(key)}" data-symbol="${text(row.symbol)}" data-buy="${text(row.buy_date)}">${tipTd(label, "", label)}<td>${text(row.signal_date)}</td><td>${text(row.buy_date)}</td><td>${Number(row.buy_price).toFixed(3)}</td><td>${text(row.sell_date)}</td><td>${Number(row.sell_price).toFixed(3)}</td>${clipTd(row.sell_reason, "col-sell")}<td class="${netTone}">${yuan(row.net)}</td><td class="${retTone}">${pct(row.net_return)}</td></tr><tr class="trade-expand" data-key="${attr(key)}" hidden><td colspan="9"><div class="trade-expand-body"></div></td></tr>`;
+  }).join("")}</tbody></table></div>`;
   const open = (symbol, buyDate) => {
-    box.querySelectorAll("tr.pick").forEach((row) => row.classList.toggle("active", row.dataset.symbol === symbol && row.dataset.buy === buyDate));
-    showChart(currentStrategyId, symbol, buyDate);
+    const pick = Array.from(box.querySelectorAll("tr.pick")).find((row) => row.dataset.symbol === symbol && row.dataset.buy === buyDate);
+    const expand = pick && pick.nextElementSibling && pick.nextElementSibling.classList.contains("trade-expand") ? pick.nextElementSibling : null;
+    if (!pick || !expand) return;
+    const host = expand.querySelector(".trade-expand-body");
+    const wasOpen = pick.classList.contains("active") && !expand.hidden;
+    box.querySelectorAll("tr.pick").forEach((row) => row.classList.remove("active"));
+    box.querySelectorAll("tr.trade-expand").forEach((row) => { row.hidden = true; });
+    clearTradeChart();
+    if (wasOpen) return;
+    pick.classList.add("active");
+    expand.hidden = false;
+    showChart(currentStrategyId, symbol, buyDate, host);
+    requestAnimationFrame(() => expand.scrollIntoView({ behavior: "smooth", block: "nearest" }));
   };
   box.querySelectorAll("tr.pick").forEach((row) => { row.onclick = () => open(row.dataset.symbol, row.dataset.buy); });
   box.querySelectorAll("button.chip").forEach((button) => {
@@ -328,27 +594,269 @@ function renderTrades() {
       if (match) open(match.symbol, match.buy_date);
     };
   });
-  if (rows[0]) open(rows[0].symbol, rows[0].buy_date);
+  refreshTips(box);
 }
 
-function candleSvg(bars, trade) {
-  const width = 760;
-  const height = 240;
-  const pad = 28;
-  const highs = bars.map((item) => Number(item.high));
-  const lows = bars.map((item) => Number(item.low));
-  const max = Math.max(...highs);
-  const min = Math.min(...lows);
-  const span = max - min || 1;
-  const step = (width - pad * 2) / Math.max(bars.length, 1);
-  const y = (price) => pad + (max - price) / span * (height - pad * 2);
-  const parts = bars.map((bar, index) => {
-    const x = pad + index * step + step / 2;
-    const up = Number(bar.close) >= Number(bar.open);
-    const color = bar.trade_date === trade.buy_date ? "#1f7a4d" : bar.trade_date === trade.sell_date ? "#a33b32" : up ? "#2f6f4e" : "#8a4038";
-    return `<line x1="${x}" y1="${y(bar.high)}" x2="${x}" y2="${y(bar.low)}" stroke="${color}" /><rect x="${x - Math.max(step * 0.3, 1.5)}" y="${y(Math.max(bar.open, bar.close))}" width="${Math.max(step * 0.6, 2)}" height="${Math.max(Math.abs(y(bar.open) - y(bar.close)), 1)}" fill="${color}" />`;
-  }).join("");
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img"><rect width="${width}" height="${height}" fill="#fffdf8"></rect>${parts}<text x="${pad}" y="18" font-size="13">绿线是买入日，红线是卖出日。最高价 ${max.toFixed(3)}，最低价 ${min.toFixed(3)}。净利润 ${yuan(trade.net)}，净收益率 ${pct(trade.net_return)}。持有期最高偏离 ${pct(trade.mfe)}，最低偏离 ${pct(trade.mae)}，相对最高盈利回吐 ${pct(trade.giveback)}。</text></svg>`;
+const K_UP = "#ff5a6a";
+const K_DOWN = "#22c55e";
+const K_GOLD = "#d4b06a";
+const K_MUTED = "#8b93a7";
+const K_LINE = "#2a3140";
+const K_TEXT = "#e8edf5";
+const K_BUY = "#3d9970";
+const K_SELL = "#e85d4c";
+let tradeChart = null;
+
+function clearTradeChart() {
+  if (!tradeChart) return;
+  if (tradeChart.__observer) tradeChart.__observer.disconnect();
+  tradeChart.dispose();
+  tradeChart = null;
+}
+
+function ema(values, period) {
+  if (!values.length) return [];
+  const k = 2 / (period + 1);
+  const out = [];
+  let prev = values[0];
+  values.forEach((value) => {
+    prev = value * k + prev * (1 - k);
+    out.push(prev);
+  });
+  return out;
+}
+
+function macdOf(closes) {
+  const fast = ema(closes, 12);
+  const slow = ema(closes, 26);
+  const dif = fast.map((value, index) => value - slow[index]);
+  const dea = ema(dif, 9);
+  const hist = dif.map((value, index) => 2 * (value - dea[index]));
+  return { dif, dea, hist };
+}
+
+function movingAverage(closes, period) {
+  const values = [];
+  let sum = 0;
+  closes.forEach((close, index) => {
+    sum += close;
+    if (index >= period) sum -= closes[index - period];
+    values.push(index + 1 >= period ? Number((sum / period).toFixed(2)) : null);
+  });
+  return values;
+}
+
+function dayKey(value) {
+  return String(value || "").slice(0, 10);
+}
+
+function lotText(value) {
+  const abs = Math.abs(value);
+  if (abs >= 1e8) return `${(value / 1e8).toFixed(2)}亿`;
+  if (abs >= 1e4) return `${(value / 1e4).toFixed(1)}万`;
+  return `${Math.round(value)}`;
+}
+
+function tradeChartNote(bars, trade) {
+  const highs = bars.map((bar) => Number(bar.high)).filter((value) => Number.isFinite(value));
+  const lows = bars.map((bar) => Number(bar.low)).filter((value) => Number.isFinite(value));
+  const highText = highs.length ? Math.max(...highs).toFixed(3) : "—";
+  const lowText = lows.length ? Math.min(...lows).toFixed(3) : "—";
+  return `绿线是买入日，红线是卖出日。K线按龙头战法日K，红涨绿跌。这段最高价 ${highText}，最低价 ${lowText}。净利润 ${yuan(trade.net)}，净收益率 ${pct(trade.net_return)}。持有期最高偏离 ${pct(trade.mfe)}，最低偏离 ${pct(trade.mae)}，相对最高盈利回吐 ${pct(trade.giveback)}。`;
+}
+
+function klineOption(bars, trade) {
+  const times = bars.map((bar) => dayKey(bar.trade_date));
+  const candles = bars.map((bar) => [Number(bar.open), Number(bar.close), Number(bar.low), Number(bar.high)]);
+  const closes = bars.map((bar) => Number(bar.close));
+  const volumes = bars.map((bar) => Number(bar.volume) || 0);
+  const indicator = macdOf(closes);
+  const buyDate = dayKey(trade.buy_date);
+  const sellDate = dayKey(trade.sell_date);
+  const buyIndex = times.indexOf(buyDate);
+  const sellIndex = times.indexOf(sellDate);
+  const focusFrom = Math.max(0, (buyIndex >= 0 ? buyIndex : 0) - 30);
+  const start = times.length ? (focusFrom / times.length) * 100 : 0;
+  const marks = [];
+  const lines = [];
+  if (buyIndex >= 0) {
+    const price = Number(trade.buy_price);
+    marks.push({
+      name: "买",
+      coord: [buyIndex, Number.isFinite(price) ? price : closes[buyIndex]],
+      value: "买",
+      itemStyle: { color: K_BUY },
+      label: { color: "#fff", fontSize: 12, formatter: "买" },
+    });
+    lines.push({
+      xAxis: buyIndex,
+      label: { show: true, formatter: "买入", color: K_BUY, fontSize: 11 },
+      lineStyle: { color: K_BUY, type: "solid", width: 1.5 },
+    });
+  }
+  if (sellIndex >= 0 && sellIndex !== buyIndex) {
+    const price = Number(trade.sell_price);
+    marks.push({
+      name: "卖",
+      coord: [sellIndex, Number.isFinite(price) ? price : closes[sellIndex]],
+      value: "卖",
+      itemStyle: { color: K_SELL },
+      label: { color: "#fff", fontSize: 12, formatter: "卖" },
+    });
+    lines.push({
+      xAxis: sellIndex,
+      label: { show: true, formatter: "卖出", color: K_SELL, fontSize: 11 },
+      lineStyle: { color: K_SELL, type: "solid", width: 1.5 },
+    });
+  }
+  const maLines = [
+    { period: 5, color: "#f6c445" },
+    { period: 10, color: "#7eb6ff" },
+    { period: 20, color: "#c084fc" },
+    { period: 60, color: "#34d399" },
+  ];
+  const axisLabel = { color: K_MUTED, fontSize: 10 };
+  return {
+    animation: false,
+    backgroundColor: "transparent",
+    tooltip: {
+      trigger: "axis",
+      confine: true,
+      backgroundColor: "rgba(12,15,22,0.92)",
+      borderColor: K_LINE,
+      textStyle: { color: K_TEXT, fontSize: 11 },
+      formatter(raw) {
+        const rows = Array.isArray(raw) ? raw : [raw];
+        const when = dayKey(rows[0] && rows[0].axisValue);
+        const candleRow = rows.find((item) => item.seriesType === "candlestick");
+        const nums = Array.isArray(candleRow && candleRow.value) ? candleRow.value.filter((item) => typeof item === "number") : [];
+        const body = nums.length >= 5 ? nums.slice(-4) : nums;
+        if (body.length !== 4) return when;
+        const [open, close, low, high] = body;
+        const color = close >= open ? K_UP : K_DOWN;
+        const volumeRow = rows.find((item) => item.seriesName === "成交量");
+        const volumeValue = volumeRow && typeof volumeRow.value === "object" ? volumeRow.value.value : volumeRow && volumeRow.value;
+        const volumeText = typeof volumeValue === "number" && volumeValue > 0 ? `<div>量 ${lotText(volumeValue)}</div>` : "";
+        const tag = when === buyDate ? "　买入" : when === sellDate ? "　卖出" : "";
+        return `<div style="color:${K_MUTED}">${when}${tag}</div><div>开 ${open.toFixed(2)}　高 ${high.toFixed(2)}</div><div>低 ${low.toFixed(2)}　收 <span style="color:${color}">${close.toFixed(2)}</span></div>${volumeText}`;
+      },
+    },
+    axisPointer: {
+      type: "cross",
+      link: [{ xAxisIndex: "all" }],
+      lineStyle: { color: "rgba(232,237,245,0.35)", width: 1, type: "dashed" },
+      label: { backgroundColor: "#243044", color: K_TEXT, fontSize: 10 },
+    },
+    dataZoom: [
+      { type: "inside", xAxisIndex: [0, 1, 2], start, end: 100 },
+      {
+        type: "slider",
+        xAxisIndex: [0, 1, 2],
+        start,
+        end: 100,
+        height: 16,
+        bottom: 2,
+        borderColor: K_LINE,
+        fillerColor: "rgba(212,176,106,0.18)",
+        handleStyle: { color: K_GOLD },
+        textStyle: { color: K_MUTED, fontSize: 10 },
+      },
+    ],
+    grid: [
+      { left: 56, right: 16, top: 28, height: "42%" },
+      { left: 56, right: 16, top: "54%", height: "13%" },
+      { left: 56, right: 16, top: "71%", height: "14%" },
+    ],
+    xAxis: [0, 1, 2].map((index) => ({
+      type: "category",
+      data: times,
+      gridIndex: index,
+      axisPointer: { label: { show: index === 2 } },
+      axisLabel: { show: index === 2, color: K_MUTED, fontSize: 10, formatter: (value) => String(value).slice(5) },
+      axisTick: { show: false },
+      axisLine: { show: false },
+    })),
+    yAxis: [
+      { scale: true, gridIndex: 0, splitNumber: 3, axisLine: { show: false }, axisTick: { show: false }, axisLabel, splitLine: { show: true, lineStyle: { color: K_LINE, opacity: 0.45 } } },
+      { gridIndex: 1, splitNumber: 2, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { show: false }, splitLine: { show: false } },
+      { gridIndex: 2, splitNumber: 2, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { show: false }, splitLine: { show: false } },
+    ],
+    series: [
+      {
+        type: "candlestick",
+        data: candles,
+        itemStyle: { color: K_UP, color0: K_DOWN, borderColor: K_UP, borderColor0: K_DOWN },
+        xAxisIndex: 0,
+        yAxisIndex: 0,
+        markPoint: marks.length ? { data: marks, symbol: "pin", symbolSize: 46 } : undefined,
+        markLine: lines.length ? { silent: true, symbol: ["none", "none"], animation: false, data: lines } : undefined,
+      },
+      {
+        name: "成交量",
+        type: "bar",
+        data: volumes.map((value, index) => ({
+          value,
+          itemStyle: { color: Number(bars[index].close) >= Number(bars[index].open) ? K_UP : K_DOWN },
+        })),
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+      },
+      {
+        name: "DIF",
+        type: "line",
+        data: indicator.dif.map((value) => Number(value.toFixed(4))),
+        showSymbol: false,
+        lineStyle: { color: "#7dd3fc", width: 1 },
+        xAxisIndex: 2,
+        yAxisIndex: 2,
+      },
+      {
+        name: "DEA",
+        type: "line",
+        data: indicator.dea.map((value) => Number(value.toFixed(4))),
+        showSymbol: false,
+        lineStyle: { color: K_GOLD, width: 1 },
+        xAxisIndex: 2,
+        yAxisIndex: 2,
+      },
+      {
+        name: "MACD",
+        type: "bar",
+        data: indicator.hist.map((value) => ({
+          value: Number(value.toFixed(4)),
+          itemStyle: { color: value >= 0 ? K_UP : K_DOWN },
+        })),
+        xAxisIndex: 2,
+        yAxisIndex: 2,
+      },
+      ...maLines.map((item) => ({
+        name: `MA${item.period}`,
+        type: "line",
+        data: movingAverage(closes, item.period),
+        showSymbol: false,
+        connectNulls: false,
+        z: 4,
+        lineStyle: { color: item.color, width: 1 },
+        xAxisIndex: 0,
+        yAxisIndex: 0,
+      })),
+    ],
+  };
+}
+
+function mountTradeChart(box, bars, trade) {
+  clearTradeChart();
+  box.innerHTML = `<p class="muted trade-note">${tradeChartNote(bars, trade)}</p><div class="trade-kline"></div>`;
+  const node = box.querySelector(".trade-kline");
+  if (!node || typeof echarts === "undefined") {
+    box.textContent = "日K组件没有加载。";
+    return;
+  }
+  tradeChart = echarts.init(node);
+  tradeChart.setOption(klineOption(bars, trade), true);
+  const observer = new ResizeObserver(() => { if (tradeChart) tradeChart.resize(); });
+  observer.observe(node);
+  tradeChart.__observer = observer;
 }
 
 function returnHist(trades) {
@@ -381,32 +889,226 @@ function barList(rows, valueOf, labelOf, format) {
     const value = values[index];
     const width = Math.max(2, Math.abs(value) / max * 100);
     const id = row.strategy_id || "";
-    return `<button type="button" class="bar ${value < 0 ? "down" : "up"}" data-strategy="${text(id)}"><span>${text(labelOf(row))}</span><span class="track"><i style="width:${width}%"></i></span><b>${format(value)}</b></button>`;
+    const label = text(labelOf(row));
+    const rawLabel = labelOf(row);
+    return `<button type="button" class="bar ${value < 0 ? "down" : "up"}" data-strategy="${text(id)}"><span class="has-tip" data-tip="${attr(rawLabel)}">${label}</span><span class="track"><i style="width:${width}%"></i></span><b>${format(value)}</b></button>`;
   }).join("")}</div>`;
 }
 
-async function showChart(strategyId, symbol, buyDate) {
-  const box = document.getElementById("chart");
-  if (!box || !strategyId) return;
-  box.textContent = "正在读取这段行情。";
+async function showChart(strategyId, symbol, buyDate, host) {
+  if (!host || !strategyId) return;
+  clearTradeChart();
+  host.textContent = "正在读取这段行情。";
   const data = await fetch(`/api/research/v14/chart?strategy_id=${encodeURIComponent(strategyId)}&symbol=${encodeURIComponent(symbol)}&buy_date=${encodeURIComponent(buyDate)}`).then((response) => response.json());
   if (!data.present) {
-    box.textContent = data.detail || data.reason || "这段行情没有读到。";
+    host.textContent = data.detail || data.reason || "这段行情没有读到。";
     return;
   }
-  box.innerHTML = candleSvg(data.bars || [], data.trade || {});
+  if (typeof echarts === "undefined") {
+    await new Promise((resolve) => {
+      const started = Date.now();
+      const timer = setInterval(() => {
+        if (typeof echarts !== "undefined" || Date.now() - started > 8000) {
+          clearInterval(timer);
+          resolve();
+        }
+      }, 40);
+    });
+  }
+  mountTradeChart(host, data.bars || [], data.trade || {});
+}
+
+const LIVE_COND_SHORT = {
+  B01: "MA20上穿",
+  B02: "MA20上穿MA60",
+  B03: "突破10日高",
+  B04: "突破20日高",
+  B05: "突破40日高",
+  B06: "突破60日高",
+  B07: "MA20回踩转强",
+  B08: "MA60回踩转强",
+  B09: "缩量后放量",
+  B10: "RSI转强",
+  B11: "波动收缩突破",
+  B12: "趋势评分",
+  vol_1_2: "量比≥1.2",
+  vol_1_5: "量比≥1.5",
+  rs60_positive: "RS60为正",
+  rs20_positive: "RS20为正",
+  rs60_top30: "RS60前30%",
+  index_ma60: "指数站上MA60",
+  grade_A: "评级A",
+  grade_aplus: "评级A+",
+};
+
+function liveConditionCols(items) {
+  const labels = {};
+  (items || []).forEach((item) => {
+    (((item.snapshot || {}).conditions) || []).forEach((row) => {
+      if (row && row.id) labels[row.id] = row.label || row.id;
+    });
+  });
+  const ordered = [];
+  const seen = new Set();
+  const preferred = (liveBoardData && liveBoardData.strategy && liveBoardData.strategy.conditions) || [];
+  preferred.concat(Object.keys(labels)).forEach((id) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    ordered.push(id);
+  });
+  return ordered.map((id) => ({ id, label: labels[id] || id, short: LIVE_COND_SHORT[id] || labels[id] || id }));
+}
+
+function conditionExplain(snap) {
+  const rows = (snap && snap.conditions) || [];
+  return rows.map((row) => {
+    const detail = row.detail && row.detail !== row.label ? `：${row.detail}` : "";
+    return `${row.met ? "✓" : "×"} ${row.label || row.id}${detail}`;
+  }).filter(Boolean).join("；");
+}
+
+function paintLiveTable(items) {
+  if (!items || !items.length) return `<p class="muted">这一栏暂无记录。</p>`;
+  const cols = liveConditionCols(items);
+  const heads = cols.map((col) => `<th class="has-tip" data-tip="${attr(col.label)}">${text(col.short)}</th>`).join("");
+  return `<div class="table-wrap"><table class="data-board live-board"><thead><tr>
+    <th>代码</th><th>名称</th><th>分类</th><th>板块</th><th>现价</th><th>涨跌幅</th>
+    <th>状态</th><th>信号日</th>${heads}<th>持有</th><th>说明</th>
+  </tr></thead><tbody>${items.map((item) => {
+    const snap = item.snapshot || {};
+    const byId = {};
+    (snap.conditions || []).forEach((row) => { if (row && row.id) byId[row.id] = row; });
+    const hold = item.holding_sessions == null ? "—" : `${item.holding_sessions}${item.holding_remain_sessions == null ? "" : ` / 剩${item.holding_remain_sessions}`}`;
+    const notes = [];
+    if (item.skip_reason) notes.push(item.skip_reason);
+    if (item.unrealized_return != null) notes.push(`浮盈 ${pct(item.unrealized_return)}`);
+    if (snap.reference && snap.reference.quantity) notes.push(`单仓满仓参考 ${snap.reference.quantity} 股`);
+    if (snap.notice && snap.notice !== item.skip_reason) notes.push(snap.notice);
+    if (snap.price_basis) notes.push(snap.price_basis);
+    if (snap.volume_basis) notes.push(snap.volume_basis);
+    const explained = conditionExplain(snap);
+    if (explained) notes.push(explained);
+    const note = notes.join("；");
+    const chg = item.change_pct == null ? "—" : `<span class="${Number(item.change_pct) >= 0 ? "live-up" : "live-down"}">${pct(item.change_pct)}</span>`;
+    const price = item.current_price == null ? (snap.close == null ? "—" : num(snap.close, 3)) : num(item.current_price, 3);
+    const concept = item.concepts || item.board_label;
+    const marks = cols.map((col) => {
+      const row = byId[col.id];
+      if (!row) return `<td class="col-mark">—</td>`;
+      return `<td class="col-mark ${row.met ? "live-ok" : "live-no"}">${row.met ? "✓" : "×"}</td>`;
+    }).join("");
+    return `<tr>
+      <td>${text(item.symbol)}</td>
+      <td class="col-name has-tip" data-tip="${attr(text(item.name))}">${text(item.name)}</td>
+      <td class="col-industry has-tip" data-tip="${attr(text(item.industry))}">${text(item.industry)}</td>
+      <td class="col-concept has-tip" data-tip="${attr(text(concept))}">${text(concept)}</td>
+      <td>${price}</td>
+      <td>${chg}</td>
+      <td>${text(item.status_label || item.status)}</td>
+      <td class="col-date">${text(item.signal_date || snap.trade_date)}</td>
+      ${marks}
+      <td>${hold}</td>
+      <td class="col-note has-tip" data-tip="${attr(note || "—")}">${text(note)}</td>
+    </tr>`;
+  }).join("")}</tbody></table></div>`;
+}
+
+function renderLiveBoardBody() {
+  const box = document.getElementById("liveBoard");
+  if (!box || !liveBoardData || !liveBoardData.present) return;
+  const buckets = liveBoardData.buckets || {};
+  const coverage = liveBoardData.coverage || {};
+  const tabs = LIVE_TABS.map(([key, label]) => `<button type="button" class="${liveTab === key ? "active" : ""}" data-live-tab="${key}">${label} (${(buckets[key] || []).length})</button>`).join("");
+  const items = buckets[liveTab] || [];
+  box.innerHTML = `
+    <p class="muted">数据截止 ${text(coverage.data_end)}；覆盖 ${text(coverage.symbols_prepared)} 只可核对股票（${text(coverage.note)}）。规则版本 Hash：<code>${text((liveBoardData.strategy || {}).strategy_hash)}</code>。${text(liveBoardData.contract)}</p>
+    <p class="muted">单仓满仓：每只股票单独按 10 万元满仓估算，只作操作提示，不自动下单，也不在多只股票之间分配资金。</p>
+    <p class="muted">${text(liveBoardData.pre_alert_note)} ${text((liveBoardData.quote || {}).paused || "")} ${ (liveBoardData.quote || {}).fetched_at ? `实时价 ${text(liveBoardData.quote.fetched_at)}，已取 ${text(liveBoardData.quote.quoted)} 只。` : text((liveBoardData.quote || {}).note || "") }</p>
+    <div class="row">${tabs}<button type="button" id="liveScanBtn">收盘后扫描</button></div>
+    ${paintLiveTable(items)}
+    <details><summary>录入实际持仓（手动确认，非自动下单）</summary>
+      <form id="manualPosForm" class="row">
+        <input name="symbol" placeholder="代码" required />
+        <input name="buy_date" placeholder="买入日 YYYY-MM-DD" required />
+        <input name="buy_price" placeholder="买入价" required />
+        <input name="quantity" placeholder="股数" required />
+        <button type="submit">保存</button>
+      </form>
+      <div id="manualPosList">${(liveBoardData.manual_positions || []).map((row) => `<p>${text(row.symbol)} ${text(row.buy_date)} @ ${num(row.buy_price, 3)} × ${text(row.quantity)}</p>`).join("") || `<p class="muted">尚无手动持仓。</p>`}</div>
+    </details>`;
+  box.querySelectorAll("[data-live-tab]").forEach((node) => {
+    node.onclick = () => { liveTab = node.dataset.liveTab; renderLiveBoardBody(); };
+  });
+  const scanBtn = document.getElementById("liveScanBtn");
+  if (scanBtn) scanBtn.onclick = () => runLiveScan(currentStrategyId);
+  const form = document.getElementById("manualPosForm");
+  if (form) {
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const body = new FormData(form);
+      const params = new URLSearchParams({
+        symbol: String(body.get("symbol") || ""),
+        buy_date: String(body.get("buy_date") || ""),
+        buy_price: String(body.get("buy_price") || ""),
+        quantity: String(body.get("quantity") || ""),
+      });
+      await fetch(`/api/research/lab/live/${encodeURIComponent(currentStrategyId)}/positions?${params}`, { method: "POST" });
+      await loadLiveBoard(currentStrategyId);
+    };
+  }
+  refreshTips(box);
+}
+
+async function loadLiveBoard(strategyId) {
+  const box = document.getElementById("liveBoard");
+  if (!box) return;
+  if (!String(strategyId).startsWith("V")) {
+    box.innerHTML = `<p class="muted">仅 V1.4 股票策略支持策略操作看板。</p>`;
+    return;
+  }
+  box.innerHTML = `<p class="muted">正在读取策略操作…</p>`;
+  liveBoardData = await fetch(`/api/research/lab/live/${encodeURIComponent(strategyId)}/board`).then((response) => response.json()).catch(() => ({ present: false }));
+  if (!liveBoardData.present) {
+    box.innerHTML = `<p class="banner">${text(liveBoardData.detail || liveBoardData.reason || "无法加载操作看板")}</p>`;
+    return;
+  }
+  renderLiveBoardBody();
+}
+
+async function runLiveScan(strategyId) {
+  const data = await fetch(`/api/research/lab/live/${encodeURIComponent(strategyId)}/scan`, { method: "POST" }).then((response) => response.json()).catch(() => null);
+  const box = document.getElementById("liveBoard");
+  if (box && data && data.message) {
+    const note = document.createElement("p");
+    note.className = "muted";
+    note.textContent = data.message;
+    box.prepend(note);
+  }
+  pollPrescan();
+}
+
+function openStrategyPage(id) {
+  if (!id || id === "—") return;
+  location.assign(`/research/strategy/${encodeURIComponent(id)}`);
+}
+
+function strategyIdFromPath() {
+  const match = location.pathname.match(/^\/research\/strategy\/([^/]+)$/);
+  return match ? decodeURIComponent(match[1]) : "";
 }
 
 async function showStrategy(id, scroll) {
   if (!id || id === "—") return;
   currentStrategyId = id;
-  const root = document.getElementById("turnoverDetail") || document.getElementById("strategy");
+  const root = document.getElementById("strategy");
   if (!root) return;
-  root.innerHTML = `<p class="muted">正在读取买过的股票和买卖点。</p>`;
+  const onPage = document.body.classList.contains("strategy-page");
+  root.hidden = false;
+  root.innerHTML = `<h2>${onPage ? "策略详情" : "3. 策略详情"}</h2><p class="muted">正在读取策略 ${text(id)}。</p>`;
   const url = String(id).startsWith("V") ? `/api/research/v14/strategy/${id}` : `/api/research/optimizer/strategy/${id}`;
   const data = await fetch(url).then((response) => response.json());
-  if (!data.present && data.detail) {
-    root.innerHTML = `<p class="banner">${text(data.detail)}</p>`;
+  if (!data.present && (data.detail || data.reason)) {
+    root.innerHTML = `<h2>${onPage ? "策略详情" : "3. 策略详情"}</h2><p class="banner">${text(data.detail || data.reason)}</p>`;
     return;
   }
   const metrics = data.recomputed || data.metrics || {};
@@ -414,250 +1116,91 @@ async function showStrategy(id, scroll) {
   strategyTrades = data.trades || [];
   strategyNames = data.names || {};
   tradeSide = "all";
-  const pace = metrics.avg_holding_sessions ? `平均持有 ${Number(metrics.avg_holding_sessions).toFixed(1)} 个交易日。卖出后若立刻再用这 10 万元，折算年化 ${pct(metrics.annualized_reuse)}。` : "";
-  root.innerHTML = `<h2>买过的股票和每一笔买卖点</h2><p>什么时候买：${text(rules.buy)}</p><p>什么时候卖：${text(rules.sell)}</p><p>历史结果：胜率 ${pct(metrics.win_rate)}，平均单笔净利润 ${yuan(metrics.avg_net_profit)}，平均单笔净收益率 ${pct(metrics.avg_net_return)}，完整交易 ${text(metrics.trade_count)} 笔。${pace}</p><p class="muted">${text((data.labels || []).join("、"))}。验证状态 ${statusText(metrics.validation_status)}</p>${returnHist(strategyTrades)}<div class="row"><button type="button" id="sideAll" class="active">全部</button><button type="button" id="sideWin">只看盈利</button><button type="button" id="sideLoss">只看亏损</button></div><div id="trades"></div>`;
+  const yearly = data.yearly || [];
+  const yearTable = yearly.length
+    ? `<div class="table-wrap"><table><thead><tr><th>年份</th><th>交易数</th><th>胜率</th><th>平均净收益</th><th>净利润合计</th></tr></thead><tbody>${yearly.map((row) => `<tr><td>${text(row.year)}</td><td>${text(row.trade_count)}</td><td>${pct(row.win_rate)}</td><td>${pct(row.avg_net_return)}</td><td>${yuan(row.total_net_profit)}</td></tr>`).join("")}</tbody></table></div>`
+    : `<p class="muted">暂无分年度统计。</p>`;
+  const pace = metrics.annualized_reuse != null
+    ? `<p class="muted">辅助指标：若卖出后立刻再用同一笔 10 万元，折算年化约 ${pct(metrics.annualized_reuse)}。这是理论周转值，不是组合账户已实现收益。</p>`
+    : "";
+  const version = data.strategy_version || {};
+  root.innerHTML = `<h2>${onPage ? "策略详情" : "3. 策略详情"} · ${text(id)}</h2>
+    <p><strong>买入</strong>：${text(rules.buy)}</p>
+    <p><strong>卖出</strong>：${text(rules.sell)}</p>
+    <p class="muted">规则版本 Hash：<code>${text(version.strategy_hash)}</code>（实时跟踪绑定此版本，不随后台新策略自动变更。）</p>
+    <h3>策略操作</h3>
+    <div id="liveBoard"><p class="muted">加载中…</p></div>
+    <h3>五年历史回测</h3>
+    <p><strong>持有</strong>：平均 ${metrics.avg_holding_sessions == null ? "—" : Number(metrics.avg_holding_sessions).toFixed(1)} 个交易日</p>
+    <div class="cards">
+      <div class="card"><span class="muted">完整交易数</span><b>${text(metrics.trade_count)}</b></div>
+      <div class="card"><span class="muted">胜率</span><b>${pct(metrics.win_rate)}</b></div>
+      <div class="card"><span class="muted">平均单笔净收益</span><b>${pct(metrics.avg_net_return)}</b></div>
+      <div class="card"><span class="muted">中位净收益</span><b>${pct(metrics.median_return)}</b></div>
+      <div class="card"><span class="muted">独立交易净利润合计</span><b>${yuan(metrics.total_net_profit)}</b></div>
+      <div class="card"><span class="muted">盈亏比</span><b>${metrics.payoff == null ? "—" : num(metrics.payoff)}</b></div>
+      <div class="card"><span class="muted">Profit Factor</span><b>${metrics.profit_factor == null ? "—" : num(metrics.profit_factor)}</b></div>
+      <div class="card"><span class="muted">最大单笔亏损</span><b>${pct(metrics.worst_return)}</b></div>
+      <div class="card"><span class="muted">覆盖股票</span><b>${text(data.symbol_coverage)}</b></div>
+    </div>
+    ${pace}
+    <h3>各年度表现</h3>${yearTable}
+    ${returnHist(strategyTrades)}
+    <div class="row">
+      <button type="button" id="sideAll" class="active">全部</button>
+      <button type="button" id="sideWin">只看盈利</button>
+      <button type="button" id="sideLoss">只看亏损</button>
+    </div>
+    <div id="trades"></div>`;
   document.getElementById("sideAll").onclick = () => { tradeSide = "all"; renderTrades(); };
   document.getElementById("sideWin").onclick = () => { tradeSide = "win"; renderTrades(); };
   document.getElementById("sideLoss").onclick = () => { tradeSide = "loss"; renderTrades(); };
   renderTrades();
+  liveTab = "watch";
+  loadLiveBoard(id);
+  if (!window.__liveBoardTimer) {
+    window.__liveBoardTimer = setInterval(() => {
+      if (currentStrategyId && (liveTab === "pre_alert" || liveTab === "watch")) loadLiveBoard(currentStrategyId);
+    }, 30000);
+  }
   if (scroll) root.scrollIntoView({ block: "start" });
 }
 
-function pollOptimizer() {
-  if (optimizerTimer) clearInterval(optimizerTimer);
-  let ticks = 0;
-  optimizerTimer = setInterval(async () => {
-    ticks += 1;
-    const payload = await fetch("/api/research/optimizer/summary").then((response) => response.json());
-    optimizerPayload = payload;
-    renderAnswers(payload);
-    renderBoard();
-    if (!payload.running || ticks > 120) {
-      clearInterval(optimizerTimer);
-      optimizerTimer = null;
-      document.getElementById("banner").textContent = payload.message || "搜索结果已更新。";
-    }
-  }, 5000);
-}
-
-let libraryQuery = { sort: "annualized", hold_max: "", min_win: "", min_trades: "30", positive: true, grade: "any" };
-
-function readLibraryForm() {
-  const sort = document.getElementById("libSort");
-  if (!sort) return;
-  libraryQuery = {
-    sort: sort.value,
-    hold_max: document.getElementById("libHold").value,
-    min_win: document.getElementById("libWin").value,
-    min_trades: document.getElementById("libTrades").value || "30",
-    positive: document.getElementById("libPositive").checked,
-    grade: document.getElementById("libGrade").value,
-  };
-}
-
-function libraryForm() {
-  return `<section class="chart-card"><h2>策略库筛选</h2><p id="libraryUniverse" class="banner">正在核对股票池范围。</p><div class="row"><label>排序 <select id="libSort"><option value="annualized">周转年化最高</option><option value="avg_return">单笔收益最高</option><option value="win_rate">胜率最高</option><option value="payoff">盈亏比最高</option><option value="drawdown">单笔最大亏损最小</option></select></label><label>持有不超过 <input id="libHold" type="number" min="1" placeholder="不限" style="width:5rem"> 日</label><label>胜率至少 <input id="libWin" type="number" min="0" max="100" step="1" placeholder="不限" style="width:5rem"> %</label><label>至少 <input id="libTrades" type="number" min="1" value="30" style="width:5rem"> 笔</label><label>评级 <select id="libGrade"><option value="any">不限</option><option value="A">条件里必须有A及以上</option><option value="none">条件里不要评级</option></select></label><label><input id="libPositive" type="checkbox" checked> 只要平均收益为正</label><button type="button" id="libApply">按这些条件筛选</button></div><div class="row"><button type="button" data-preset="annualized">年化最高，不限持有天数</button><button type="button" data-preset="drawdown">收益为正且单笔亏损最小</button><button type="button" data-preset="fast">持有不超过20日且胜率至少55%</button><button type="button" data-preset="win">胜率最高</button><button type="button" data-preset="payoff">盈亏比最高</button></div><p id="libraryNote" class="muted"></p><div id="libraryTable"></div><details><summary>这批股票名单</summary><div id="libraryNames"></div></details></section>`;
-}
-
-function applyLibraryPreset(name) {
-  const presets = {
-    annualized: { sort: "annualized", hold_max: "", min_win: "", positive: true, grade: "any" },
-    drawdown: { sort: "drawdown", hold_max: "", min_win: "", positive: true, grade: "any" },
-    fast: { sort: "annualized", hold_max: "20", min_win: "55", positive: true, grade: "any" },
-    win: { sort: "win_rate", hold_max: "", min_win: "", positive: true, grade: "any" },
-    payoff: { sort: "payoff", hold_max: "", min_win: "", positive: true, grade: "any" },
-  };
-  libraryQuery = Object.assign({ min_trades: document.getElementById("libTrades").value || "30" }, presets[name] || presets.annualized);
-  loadLibrary(true);
-}
-
-async function loadLibrary(openFirst) {
-  const box = document.getElementById("libraryTable");
-  if (!box) return;
-  const hold = document.getElementById("libHold");
-  if (hold) {
-    document.getElementById("libSort").value = libraryQuery.sort;
-    hold.value = libraryQuery.hold_max;
-    document.getElementById("libWin").value = libraryQuery.min_win;
-    document.getElementById("libTrades").value = libraryQuery.min_trades;
-    document.getElementById("libPositive").checked = libraryQuery.positive;
-    document.getElementById("libGrade").value = libraryQuery.grade;
-  }
-  box.textContent = "正在按条件筛选已有策略。";
-  const params = new URLSearchParams({
-    sort: libraryQuery.sort,
-    hold_max: libraryQuery.hold_max || "0",
-    min_win: libraryQuery.min_win === "" ? "0" : String(Number(libraryQuery.min_win) / 100),
-    min_trades: libraryQuery.min_trades || "30",
-    positive: libraryQuery.positive ? "1" : "0",
-    grade: libraryQuery.grade,
-    limit: "40",
+async function load(scrollStrategy) {
+  const overviewTask = fetch("/api/research/lab/overview").then((r) => r.json()).catch(() => ({ present: false })).then((overview) => renderOverview(overview));
+  const summaryTask = fetch("/api/research/v14/summary").then((r) => r.json()).catch(() => ({ present: false })).then((summary) => {
+    labSummary = summary;
+    renderSearchEngine(summary);
+    renderEtfPanel(summary);
   });
-  const data = await fetch(`/api/research/v14/library?${params}`).then((response) => response.json());
-  const universe = data.universe || {};
-  const note = document.getElementById("libraryUniverse");
-  if (note) note.textContent = universe.note || "";
-  const names = document.getElementById("libraryNames");
-  if (names) names.innerHTML = `<div class="table-wrap"><table><thead><tr><th>股票</th><th>代码</th><th>行业</th></tr></thead><tbody>${(universe.names || []).map((row) => `<tr><td>${text(row.name)}</td><td>${text(row.symbol)}</td><td>${text(row.industry || "—")}</td></tr>`).join("")}</tbody></table></div>`;
-  const libraryNote = document.getElementById("libraryNote");
-  if (libraryNote) libraryNote.textContent = `符合条件 ${text(data.matched)} 套，下面显示 ${text((data.rows || []).length)} 套。${text(data.note)} ${text(data.excluded)}`;
-  box.innerHTML = `<div class="table-wrap"><table><thead><tr><th>买入条件</th><th>卖出</th><th>持有</th><th>胜率</th><th>单笔收益</th><th>周转年化</th><th>盈亏比</th><th>单笔最大亏损</th><th>交易数</th><th>验证</th></tr></thead><tbody>${(data.rows || []).map((row) => `<tr class="pick" data-strategy="${text(row.strategy_id)}"><td>${text(row.buy)}</td><td>${text(row.sell)}</td><td>${row.avg_holding_sessions == null ? "—" : Number(row.avg_holding_sessions).toFixed(0) + "日"}</td><td>${pct(row.win_rate)}</td><td>${pct(row.avg_net_return)}</td><td>${pct(row.annualized_reuse)}</td><td>${row.payoff == null ? "—" : Number(row.payoff).toFixed(2)}</td><td>${pct(row.worst_return)}</td><td>${text(row.trade_count)}</td><td>${statusText(row.validation_status)}</td></tr>`).join("") || `<tr><td colspan="10">这个条件组合下暂无合格策略</td></tr>`}</tbody></table></div>`;
-  box.querySelectorAll("tr.pick").forEach((row) => { row.onclick = () => showStrategy(row.dataset.strategy, true); });
-  if (openFirst && data.rows && data.rows[0]) showStrategy(data.rows[0].strategy_id, true);
+  const knowledgeTask = fetch("/api/research/lab/knowledge").then((r) => r.json()).catch(() => ({ present: false })).then((knowledge) => renderKnowledge(knowledge));
+  await Promise.all([overviewTask, summaryTask, knowledgeTask, renderLeaderboard()]);
+  const summary = labSummary || {};
+  const running = summary.running || (summary.etf_cache && summary.etf_cache.running);
+  document.getElementById("banner").textContent = running ? "搜索任务进行中。" : "研究页已更新（full_history_5y）。";
+  if (running) pollLab();
+  if (scrollStrategy && currentStrategyId) showStrategy(currentStrategyId, true);
 }
 
-function bindLibrary() {
-  const apply = document.getElementById("libApply");
-  if (!apply) return;
-  apply.onclick = () => { readLibraryForm(); loadLibrary(true); };
-  document.querySelectorAll("button[data-preset]").forEach((button) => { button.onclick = () => applyLibraryPreset(button.dataset.preset); });
-  const sort = document.getElementById("libSort");
-  sort.onchange = () => { if (sort.value === "drawdown") document.getElementById("libPositive").checked = true; };
-  loadLibrary(false);
-}
-
-function renderV14(payload) {
-  const root = document.getElementById("v14");
-  if (!root) return;
-  if (!payload || !payload.present) {
-    root.innerHTML = `<p class="banner">${text((payload && payload.message) || "还没有新的股票、ETF 或反向挖掘结果。上面仍是上一轮独立交易结果。")}</p>`;
-    return;
-  }
-  const stock = payload.stock || {};
-  const etf = payload.etf || {};
-  const mined = payload.reverse || {};
-  const progress = payload.progress || {};
-  const cache = payload.etf_cache || {};
-  const fastBoard = (stock.boards || {}).fast || {};
-  const fastRows = fastBoard.rows || [];
-  const fastCard = stock.fast_champion ? answerCard("更高频的高胜率策略", stock.fast_champion, "暂无合格策略") : `<article class="hero"><h2>更高频的高胜率策略</h2><p class="banner">暂无合格策略</p></article>`;
-  const holdRows = fastRows.slice(0, 8).map((row) => ({ strategy_id: row.strategy_id, label: `${Number(row.avg_holding_sessions || 0).toFixed(0)}日`, value: row.avg_net_return }));
-  const etfBars = (etf.rows || []).map((row) => ({ strategy_id: (row.champion || {}).strategy_id, label: `${row.symbol || ""}`, value: (row.champion || {}).avg_net_return }));
-  const quarterBars = ((stock.fast_oos || {}).quarters || []).map((row) => ({ strategy_id: "", label: row.quarter, value: row.test_avg_net_return }));
-  const fastPooled = (stock.fast_oos || {}).pooled || {};
-  const fastPooledText = fastPooled.completed_trades ? `合并 ${text(fastPooled.completed_trades)} 笔，平均净收益 ${pct(fastPooled.avg_net_return)}，胜率 ${pct(fastPooled.win_rate)}。` : "";
-  const cacheText = cache.listed ? `ETF 行情：现货清单 ${text(cache.listed)} 只，其中本地还没有日K的 ${text(cache.missing)} 只，本次已写入 ${text(cache.added)} 只${cache.running ? `，正在拉取 ${text(cache.current)}（${text(cache.done)}/${text(cache.missing)}）` : ""}。退市基金不在这份现货清单里。` : "还没有开始补 ETF 行情。";
-  const etfRows = (etf.rows || []).map((row) => {
-    const champ = row.champion || {};
-    return `<tr class="pick" data-strategy="${text(champ.strategy_id)}"><td>${text(row.symbol)} ${text(row.name)}</td><td>${text(row.category)}</td><td>${text(champ.entry_rule)} → ${text(champ.exit_rule)}</td><td>${pct(champ.avg_net_return)}</td><td>${pct(champ.win_rate)}</td><td>${text(champ.completed_trades)}</td></tr>`;
-  }).join("");
-  const features = (mined.features || []).slice(0, 6).map((item) => `<li>${text(item.text)}，高收益样本出现比例 ${pct(item.high_rate)}，全体样本 ${pct(item.base_rate)}</li>`).join("");
-  const longCard = stock.champion ? answerCard("单笔平均收益最高，持有更久", stock.champion, "暂无合格策略") : "";
-  const etfCard = etf.champion ? answerCard("ETF历史收益冠军", etf.champion, "暂无合格策略") : "";
-  const minedCard = mined.champion ? answerCard("反向挖掘新策略", mined.champion, "暂无合格策略") : "";
-  const searching = progress.running ? `<p class="banner">正在继续排查${progress.mode === "fast" ? "短持有高胜率" : ""}规则，已完成 ${text(progress.done)} / ${text(progress.budget)}。</p>` : "";
-  root.innerHTML = `${searching}${libraryForm()}<div id="turnoverDetail"></div>${fastCard}<section class="chart-card"><h2>按周转年化</h2><p class="muted">这张图只是持有不超过 20 个交易日、胜率至少 55% 的一种看法。上面的筛选可以改成年化最高、单笔亏损最小、胜率或盈亏比。</p><p class="muted">${text(fastBoard.message)} 点一根柱子，展开上面的买卖明细。</p>${fastRows.length ? barList(fastRows, (row) => row.annualized_reuse, (row) => `${Number(row.avg_holding_sessions || 0).toFixed(0)}日 · 胜率 ${pct(row.win_rate)}`, pct) : "<p>暂无合格策略</p>"}</section><div class="charts"><section class="chart-card"><h2>这些短持有规则的单笔净收益</h2><p class="muted">柱子是单笔平均净收益，不是年化。</p>${holdRows.length ? barList(holdRows, (row) => row.value, (row) => row.label, pct) : "<p>暂无合格策略</p>"}</section><section class="chart-card"><h2>ETF 平均净收益</h2><p class="muted">${text(etf.universe_note)}</p>${etfBars.length ? barList(etfBars, (row) => row.value, (row) => row.label, pct) : "<p>还没有 ETF 结果</p>"}</section><section class="chart-card"><h2>高频规则的季度冻结</h2><p class="muted">${text((stock.fast_oos || {}).message || "暂无合格策略")} ${fastPooledText} ${text((stock.fast_oos || {}).note || "")}</p>${quarterBars.length ? barList(quarterBars, (row) => row.value, (row) => row.label, pct) : "<p>还没有分季度结果</p>"}</section></div><p class="muted">${cacheText} ${text((payload.labels || []).join("、"))}</p><details><summary>规则原文、ETF 明细、反向挖掘和持有更久的冠军</summary><div class="heroes">${longCard}${etfCard}${minedCard}</div><h2>ETF策略</h2><p class="muted">${text(etf.rule_note)}</p><div class="table-wrap"><table><thead><tr><th>ETF</th><th>类型</th><th>最优策略</th><th>平均净收益</th><th>胜率</th><th>交易数</th></tr></thead><tbody>${etfRows || `<tr><td colspan="6">还没有 ETF 结果</td></tr>`}</tbody></table></div><h2>高收益交易的共同条件</h2><p class="muted">${text(mined.method)}</p><ul>${features || "<li>还没有反向挖掘结果</li>"}</ul><p>${progress.running ? `正在跑 ${text(progress.mode)}，已完成 ${text(progress.done)} / ${text(progress.budget)}。` : `已保存股票策略 ${text(stock.stored)} 套。`}</p><button id="v14Search" type="button">启动一万组股票搜索</button></details>`;
-  root.querySelectorAll("button[data-strategy], tr.pick").forEach((node) => {
-    const id = node.dataset.strategy;
-    if (id && (id.startsWith("V") || id.startsWith("L"))) node.onclick = () => showStrategy(id, true);
+initUiTooltips();
+const exportLeaderboard = document.getElementById("exportLeaderboard");
+if (exportLeaderboard) exportLeaderboard.onclick = exportLeaderboardTable;
+bindBoardTabs();
+document.getElementById("legacyArchive").addEventListener("toggle", (event) => { if (event.target.open) loadLegacyArchive(); });
+const openedStrategy = strategyIdFromPath();
+if (openedStrategy) {
+  document.body.classList.add("strategy-page");
+  document.title = "策略详情";
+  const title = document.querySelector("main > h1");
+  if (title) title.textContent = "策略详情";
+  const back = document.getElementById("strategyBack");
+  if (back) back.hidden = false;
+  showStrategy(openedStrategy, false).catch((error) => {
+    const root = document.getElementById("strategy");
+    if (root) root.innerHTML = `<h2>策略详情</h2><p class="banner">${text(error.message)}</p>`;
   });
-  const focus = currentStrategyId || ((stock.fast_champion || {}).strategy_id);
-  if (focus) showStrategy(focus, false);
-  const button = document.getElementById("v14Search");
-  if (button) button.onclick = async () => {
-    document.getElementById("banner").textContent = "正在启动一万组股票搜索。";
-    const body = await fetch("/api/research/v14/search?budget=10000&mode=grid", { method: "POST" }).then((response) => response.json());
-    document.getElementById("banner").textContent = body.message || "搜索状态已返回。";
-    if (body.started || body.running) pollV14();
-  };
-  bindLibrary();
+} else {
+  load(false).catch((error) => { document.getElementById("banner").textContent = error.message; });
 }
-
-function pollV14() {
-  if (optimizerTimer) clearInterval(optimizerTimer);
-  let ticks = 0;
-  optimizerTimer = setInterval(async () => {
-    ticks += 1;
-    const payload = await fetch("/api/research/v14/summary").then((response) => response.json());
-    renderV14(payload);
-    const caching = payload.etf_cache && payload.etf_cache.running;
-    if ((!payload.running && !caching) || ticks > 400) {
-      clearInterval(optimizerTimer);
-      optimizerTimer = null;
-    }
-  }, 5000);
-}
-
-function renderV2(payload) {
-  const root = document.getElementById("v2");
-  const champion = payload.champion;
-  const title = champion ? `${text(champion.strategy_name)}，2026 测试平均净收益 ${pct(champion.test_avg)}` : text(payload.message || "暂无合格策略");
-  const note = payload.running ? "这一批还在计算，现在不能称为合格策略。" : "训练只用 2024 年信号，2025 年只做验证，2026 年没有参与挑选。";
-  root.innerHTML = `<article class="hero"><h2>V2 样本外结果</h2><p class="banner">${title}</p><p class="muted">${note} 每笔独立 10 万元。当前已完成实验 ${text(payload.experiments || 0)} 组。</p></article>`;
-}
-
-async function load() {
-  const [v14, v2, optimizer, overview, screen, experiments, runs, plan, universe] = await Promise.all([
-    fetch("/api/research/v14/summary").then((response) => response.json()).catch(() => ({ present: false, message: "V1.4 结果没有读到。" })),
-    fetch("/api/research/v2/report").then((response) => response.json()).catch(() => ({ present: false, message: "暂无合格策略" })),
-    fetch("/api/research/optimizer/summary").then((response) => response.json()),
-    fetch("/api/research/overview").then((response) => response.json()),
-    fetch("/api/research/screen").then((response) => response.json()),
-    fetch("/api/research/experiments").then((response) => response.json()),
-    fetch("/api/research/runs").then((response) => response.json()),
-    fetch("/api/research/plan").then((response) => response.json()),
-    fetch("/api/research/universe/summary").then((response) => response.json()),
-  ]);
-  optimizerPayload = optimizer;
-  renderV2(v2);
-  renderV14(v14);
-  if (v14.running || (v14.etf_cache && v14.etf_cache.running)) pollV14();
-  renderAnswers(optimizer);
-  renderBoard();
-  renderUniverse(universe);
-  document.getElementById("banner").textContent = optimizer.running ? "正在搜索新的买卖组合。" : (optimizer.message || overview.message || "研究数据已读取。");
-  cards(overview);
-  screenPayload = screen;
-  fillFilters();
-  renderScreen();
-  renderExperiments(experiments);
-  renderRuns(runs);
-  const planRoot = document.getElementById("plan");
-  planRoot.innerHTML = `<p>${text(plan.summary)}</p><p class="muted">上面的选股和探索回测不依赖这 18 项全部通过。</p>`;
-}
-
-["strategyFilter", "stateFilter", "industryFilter"].forEach((id) => {
-  document.getElementById(id).onchange = renderScreen;
-});
-document.getElementById("candidateOnly").onclick = (event) => {
-  candidateOnly = !candidateOnly;
-  event.target.classList.toggle("active", candidateOnly);
-  renderScreen();
-};
-document.getElementById("exportCsv").onclick = () => {
-  const rows = selectedRows();
-  if (!rows.length) return;
-  const columns = Object.keys(rows[0]);
-  const lines = [columns.join(",")].concat(rows.map((row) => columns.map((column) => JSON.stringify(row[column] ?? "")).join(",")));
-  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = "screen.csv";
-  link.click();
-};
-function setBoard(key, button) {
-  boardKey = key;
-  ["boardReturn", "boardWin", "boardMix", "boardOos"].forEach((id) => document.getElementById(id).classList.remove("active"));
-  button.classList.add("active");
-  renderBoard();
-}
-document.getElementById("boardReturn").onclick = (event) => setBoard("avg_net_return", event.target);
-document.getElementById("boardWin").onclick = (event) => setBoard("win_rate", event.target);
-document.getElementById("boardMix").onclick = (event) => setBoard("composite", event.target);
-document.getElementById("boardOos").onclick = (event) => setBoard("oos", event.target);
-document.getElementById("optSearch").onclick = async () => {
-  document.getElementById("banner").textContent = "正在启动新一轮独立交易搜索。";
-  const body = await fetch("/api/research/optimizer/search?budget=100", { method: "POST" }).then((response) => response.json());
-  document.getElementById("banner").textContent = body.message || (body.started ? "搜索已在后台运行。" : "没有启动新搜索。");
-  if (body.started || body.running) pollOptimizer();
-};
-document.getElementById("refreshScreen").onclick = async () => {
-  document.getElementById("banner").textContent = "正在用已核对的不复权行情重新计算选股。";
-  await fetch("/api/research/screen/run", { method: "POST" });
-  await load();
-};
-load().catch((error) => {
-  document.getElementById("banner").textContent = error.message;
-});
 </script>
 </body>

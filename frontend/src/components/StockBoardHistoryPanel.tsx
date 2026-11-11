@@ -26,6 +26,7 @@ export default function StockBoardHistoryPanel({
   onPickBoardDate?: (date: string) => void;
 }) {
   const pure = normalizeStockCode(code) || code;
+  const [years, setYears] = useState(1);
   const [history, setHistory] = useState<StockBoardHistory | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,7 +41,7 @@ export default function StockBoardHistoryPanel({
     let alive = true;
     setLoading(true);
     setErr(null);
-    fetchStockBoardHistory(pure)
+    fetchStockBoardHistory(pure, years)
       .then((payload) => {
         if (!alive) return;
         setHistory(payload);
@@ -59,7 +60,7 @@ export default function StockBoardHistoryPanel({
     return () => {
       alive = false;
     };
-  }, [pure]);
+  }, [pure, years]);
 
   useEffect(() => {
     let alive = true;
@@ -106,11 +107,24 @@ export default function StockBoardHistoryPanel({
             {titleName} {pure}
             <CopyCodeButton code={pure} />
           </h2>
+          <label className="history-years">
+            扫描区间
+            <select
+              value={years}
+              onChange={(e) => setYears(Number(e.target.value))}
+            >
+              <option value={1}>近 1 年</option>
+              <option value={2}>近 2 年</option>
+              <option value={3}>近 3 年</option>
+              <option value={5}>近 5 年</option>
+              <option value={0}>本地全部可得</option>
+            </select>
+          </label>
           <p className="muted">
             {loading
               ? "正在扫描本地历史榜单…"
               : history
-                ? `扫描 ${history.dates_scanned} 个交易日，命中 ${history.hit_count} 天。${history.note || ""}`
+                ? `请求${years > 0 ? `近 ${years} 年` : "全部可得"}（${history.request_start || "—"} 至 ${history.request_end || "—"}）。本地有榜文件 ${history.dates_available ?? "—"} 个交易日，本窗口扫描 ${history.dates_scanned} 天，命中 ${history.hit_count} 天。本地覆盖 ${history.available_start || "—"} 至 ${history.available_end || "—"}。${history.note || ""}`
                 : err || "没有结果"}
           </p>
         </div>

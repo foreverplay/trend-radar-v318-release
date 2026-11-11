@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from boards_loader import (
     find_sample_root,
@@ -43,7 +43,7 @@ SAMPLE = find_sample_root()
 @app.middleware("http")
 async def no_store_boards(request, call_next):  # type: ignore[no-untyped-def]
     response = await call_next(request)
-    if request.url.path.startswith("/api/boards") or request.url.path.startswith("/api/research") or request.url.path == "/api/meta" or request.url.path == "/research":
+    if request.url.path.startswith("/api/boards") or request.url.path.startswith("/api/research") or request.url.path == "/api/meta" or request.url.path == "/research" or request.url.path.startswith("/research/strategy/"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -111,9 +111,9 @@ def dividend_boards_date(date: str) -> Dict[str, Any]:
 
 
 @app.get("/api/boards/stock/{code}/history")
-def boards_stock_history(code: str) -> Dict[str, Any]:
+def boards_stock_history(code: str, years: int = 1) -> Dict[str, Any]:
     try:
-        return stock_board_history(code, SAMPLE)
+        return stock_board_history(code, SAMPLE, years=years)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -165,6 +165,21 @@ def root() -> RedirectResponse:
 @app.get("/research", response_class=HTMLResponse)
 def research_page() -> str:
     return Path(__file__).with_name("research_page.html").read_text(encoding="utf-8")
+
+
+@app.get("/research/strategy/{strategy_id}", response_class=HTMLResponse)
+def research_strategy_page(strategy_id: str) -> str:
+    if not strategy_id or "/" in strategy_id or strategy_id in {".", ".."}:
+        raise HTTPException(status_code=404, detail="策略不存在")
+    return Path(__file__).with_name("research_page.html").read_text(encoding="utf-8")
+
+
+@app.get("/research/assets/echarts.min.js")
+def research_echarts() -> FileResponse:
+    path = Path(__file__).resolve().parents[2] / "frontend" / "node_modules" / "echarts" / "dist" / "echarts.min.js"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="缺少日K图表组件")
+    return FileResponse(path, media_type="application/javascript", headers={"Cache-Control": "public, max-age=86400"})
 
 
 def _research_call(fn, *args, **kwargs):
@@ -276,8 +291,36 @@ def research_optimizer_strategy(strategy_id: str) -> Dict[str, Any]:
     return payload
 
 
+@app.get("/api/research/lab/overview")
+def research_lab_overview() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.v14_engine import overview_payload as lab_overview
+    return lab_overview()
+
+
+@app.get("/api/research/lab/leaderboard")
+def research_lab_leaderboard(board: str = "avg_return", asset: str = "stock", limit: int = 30) -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.v14_engine import unified_leaderboards
+    return unified_leaderboards(board, asset, limit)
+
+
+@app.get("/api/research/lab/knowledge")
+def research_lab_knowledge() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.v14_engine import knowledge_payload
+    return knowledge_payload()
+
+
+@app.get("/api/research/archive/legacy")
+def research_archive_legacy() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.v14_engine import archive_legacy_payload
+    return archive_legacy_payload()
+
+
 @app.get("/api/research/v14/library")
-def research_v14_library(sort: str = "annualized", hold_max: float = 0, min_win: float = 0, min_trades: int = 30, positive: int = 1, grade: str = "any", limit: int = 40) -> Dict[str, Any]:
+def research_v14_library(sort: str = "avg_return", hold_max: float = 0, min_win: float = 0, min_trades: int = 30, positive: int = 1, grade: str = "any", limit: int = 40) -> Dict[str, Any]:
     _lab()
     from research_lab.lab.v14_engine import library as v14_library
     if sort not in {"annualized", "avg_return", "win_rate", "payoff", "drawdown"}:
@@ -308,6 +351,113 @@ def research_v14_strategy(strategy_id: str) -> Dict[str, Any]:
     payload = v14_show(strategy_id)
     if payload.get("present") is False:
         raise HTTPException(status_code=404, detail=payload.get("reason") or "没有这个策略")
+    meta = payload.get("spec") or {}
+    from research_lab.lab.strategy_live import rule_hash
+    from research_lab.lab.optimizer_lite import EXIT_TEXT
+    from research_lab.lab.v14_engine import normalize_conditions, rule_text
+
+    conditions = normalize_conditions(meta.get("conditions") or [])
+    payload["strategy_version"] = {
+        "strategy_hash": rule_hash(meta),
+        "conditions": conditions,
+        "exit": meta.get("exit"),
+        "buy_rule": rule_text(conditions),
+        "sell_rule": EXIT_TEXT.get(meta.get("exit"), meta.get("exit")),
+    }
+    return payload
+
+
+@app.get("/api/research/lab/live/config")
+def research_live_config() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.strategy_live import live_config_payload
+    return live_config_payload()
+
+
+@app.post("/api/research/lab/live/config")
+def research_live_config_set(max_entry_gap_pct: Optional[float] = None) -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.strategy_live import set_max_entry_gap_pct
+    return set_max_entry_gap_pct(max_entry_gap_pct)
+
+
+@app.get("/api/research/lab/live/prescan")
+def research_live_prescan_status() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.strategy_live import prescan_status
+    return prescan_status()
+
+
+@app.post("/api/research/lab/live/prescan")
+def research_live_prescan(board: str = "avg_return", limit: int = 40) -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.strategy_live import start_leaderboard_prescan
+    if limit < 1 or limit > 80:
+        raise HTTPException(status_code=400, detail="预扫描数量要在 1 到 80 之间")
+    if board not in {"avg_return", "total_profit", "win_rate", "payoff", "short_cycle", "long_cycle", "worst_loss"}:
+        raise HTTPException(status_code=400, detail="未知排行榜")
+    return start_leaderboard_prescan(board, limit)
+
+
+@app.get("/api/research/lab/live/poll")
+def research_live_poll_status() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.live_intraday import poll_status
+    return poll_status()
+
+
+@app.post("/api/research/lab/live/poll")
+def research_live_poll_start() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.live_intraday import start_intraday_poll
+    return start_intraday_poll()
+
+
+@app.get("/api/research/lab/live/{strategy_id}/board")
+def research_live_board(strategy_id: str, status: Optional[str] = None) -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.strategy_live import board_payload
+    payload = board_payload(strategy_id, status=status)
+    if not payload.get("present"):
+        raise HTTPException(status_code=404, detail=payload.get("reason") or "无法加载实时看板")
+    return payload
+
+
+@app.post("/api/research/lab/live/{strategy_id}/scan")
+def research_live_scan(strategy_id: str) -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.strategy_live import queue_strategy_scan
+    payload = queue_strategy_scan(strategy_id)
+    if payload.get("present") is False:
+        raise HTTPException(status_code=404, detail=payload.get("reason") or "扫描失败")
+    return payload
+
+
+@app.post("/api/research/lab/live/{strategy_id}/positions")
+def research_live_manual_position(
+    strategy_id: str,
+    symbol: str,
+    buy_date: str,
+    buy_price: float,
+    quantity: int,
+    amount: Optional[float] = None,
+    note: Optional[str] = None,
+    signal_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.strategy_live import save_manual_position
+    payload = save_manual_position(
+        strategy_id,
+        symbol=symbol,
+        buy_date=buy_date,
+        buy_price=buy_price,
+        quantity=quantity,
+        amount=amount,
+        note=note,
+        signal_id=signal_id,
+    )
+    if not payload.get("present"):
+        raise HTTPException(status_code=404, detail=payload.get("reason") or "保存失败")
     return payload
 
 

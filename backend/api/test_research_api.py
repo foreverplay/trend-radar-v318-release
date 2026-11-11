@@ -36,9 +36,16 @@ def test_research_page_is_served_by_the_api(client):
     page = client.get("/research")
     assert page.status_code == 200
     assert "研究实验室" in page.text
-    assert "每日选股" in page.text
-    assert "V1.0 对照" in page.text
-    assert "/api/research/screen" in page.text
+    detail = client.get("/research/strategy/V7d1660d5aeac032c")
+    assert detail.status_code == 200
+    assert "返回研究实验室" in detail.text
+    assert client.get("/research/strategy/.").status_code == 404
+    assert "1. 研究概况" in page.text
+    assert "2. 策略排行榜" in page.text
+    assert "V2 样本外" not in page.text
+    assert "季度冻结" not in page.text
+    assert "/research/assets/echarts.min.js" in page.text
+    assert "/research/assets/echarts.min.js" in page.text
     assert "15.31" not in page.text
 
 
@@ -101,6 +108,65 @@ def test_blocked_and_diagnostic_runs_are_labeled(client, tmp_path):
     blocked_metrics = client.get("/api/research/runs/block01/metrics").json()
     assert blocked_metrics["present"] is False
     assert blocked_metrics["metrics"] is None
+
+
+def test_lab_overview_endpoint(client):
+    overview = client.get("/api/research/lab/overview")
+    assert overview.status_code == 200
+    body = overview.json()
+    assert body.get("research_mode") == "full_history_5y"
+
+
+def test_normalize_conditions_dedup_volume_atoms():
+    from research_lab.lab.v14_engine import normalize_conditions
+
+    assert normalize_conditions(["vol_1_2", "vol_1_5", "rs60_positive"]) == ["rs60_positive", "vol_1_5"]
+
+
+def test_strategy_live_rule_hash_stable():
+    from research_lab.lab.strategy_live import rule_hash
+
+    spec = {"conditions": ["vol_1_5", "B01", "rs60_positive"], "exit": "hold_80"}
+    assert rule_hash(spec) == rule_hash({"conditions": ["B01", "rs60_positive", "vol_1_5"], "exit": "hold_80"})
+
+
+def test_temporary_close_is_not_a_confirmed_signal():
+    from research_lab.lab.live_intraday import hands_to_shares, temporary_bar, temporary_rs
+
+    closes = [10.0] * 60
+    volumes = [1000.0] * 20
+    bar = temporary_bar(closes, volumes, 11.0, hands_to_shares(20))
+    assert bar["close"] == 11.0
+    assert bar["volume"] == 2000
+    assert bar["ma20"] == pytest.approx(10.05)
+    assert bar["prev_close"] <= bar["prev_ma20"]
+    assert bar["close"] > bar["ma20"]
+    assert temporary_rs(closes, 11.0, 10.0, 10.0, 60) > 0
+
+
+def test_percent_rank_puts_strongest_first():
+    from research_lab.lab.strategy_live import _percent_rank
+
+    ranks = _percent_rank([("a", 3.0), ("b", 1.0), ("c", 2.0)])
+    assert ranks["a"] < ranks["c"] < ranks["b"]
+
+
+def test_prescan_status_endpoint_does_not_scan(client):
+    status = client.get("/api/research/lab/live/prescan")
+    assert status.status_code == 200
+    body = status.json()
+    assert "running" in body
+    assert "北交所" in body.get("scope", "")
+
+
+def test_live_config_endpoint(client):
+    cfg = client.get("/api/research/lab/live/config")
+    assert cfg.status_code == 200
+    body = cfg.json()
+    assert "max_entry_gap_pct" in body
+    page = client.get("/research")
+    assert page.status_code == 200
+    assert "策略操作" in page.text
 
 
 def test_precheck_reports_unproven_and_bfq_declaration(tmp_path):

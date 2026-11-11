@@ -1,0 +1,44 @@
+{
+  "version": "1.0",
+  "parent_id": "E01",
+  "strategy_id": "S_REVERSAL",
+  "strategy_type": "Reversal",
+  "status": "research",
+  "entry_flags": [
+    "trend_confirmation",
+    "short_reversal"
+  ],
+  "exit_flags": [
+    "structure_break"
+  ],
+  "holding_mode": "fixed",
+  "parameter_space": {},
+  "universe": {
+    "market": "A_share",
+    "boards": null,
+    "exclude_st": true,
+    "exclude_suspended": true,
+    "pit_required": true
+  },
+  "execution": {
+    "signal_time": "after_close",
+    "execution_time": "next_trade_day",
+    "price_model": "next_open"
+  },
+  "portfolio": {
+    "initial_capital": null,
+    "max_positions": null,
+    "max_position_weight": null,
+    "max_industry_weight": null,
+    "reserve_cash_rate": null,
+    "sizing": null
+  },
+  "validation": {
+    "method": "walk_forward",
+    "embargo_sessions": 5
+  },
+  "experiment_id": "E12",
+  "name": "长期趋势加短期反转",
+  "hypothesis": "上升趋势中的短期回调是否具有更好的介入机会",
+  "delta": "entry:short_reversal"
+}

@@ -39,8 +39,14 @@ const ENTRY: Record<string, string> = {
 const PATH: Record<string, string> = {
   RAPID: "快速主升",
   RAPID_MAIN_RISE: "快速主升浪",
+  rapid_a: "快速主升",
+  rapid_a_plus: "快速主升",
+  structure_a: "结构路径",
+  structure_classic: "经典结构",
   b: "常规路径",
   B: "常规路径",
+  c: "常规路径",
+  C: "常规路径",
 };
 
 const EXIT: Record<string, string> = {
