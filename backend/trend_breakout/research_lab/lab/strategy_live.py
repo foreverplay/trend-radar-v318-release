@@ -28,6 +28,7 @@ from .optimizer_lite import (
 from ..data.providers.local_provider import longtou_db
 from .v14_engine import (
     ATOM_TEXT,
+    STOCK_DIR,
     V14_DIR,
     _names,
     normalize_conditions,
@@ -848,6 +849,167 @@ def _same_scan(strategy_id: str, strategy_hash: str, trade_day: str) -> bool:
     finally:
         conn.close()
     return bool(row and str(row["as_of"]) == trade_day)
+
+
+def _strategy_id_ok(strategy_id: str) -> bool:
+    return len(strategy_id) == 17 and strategy_id.startswith("V") and all(ch in "0123456789abcdef" for ch in strategy_id[1:])
+
+
+def _json_object_at(raw: str, brace: int) -> Optional[Dict[str, Any]]:
+    depth = 0
+    in_str = False
+    escape = False
+    for index in range(brace, len(raw)):
+        char = raw[index]
+        if in_str:
+            if escape:
+                escape = False
+            elif char == "\\":
+                escape = True
+            elif char == '"':
+                in_str = False
+            continue
+        if char == '"':
+            in_str = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                try:
+                    value = json.loads(raw[brace : index + 1])
+                except json.JSONDecodeError:
+                    return None
+                return value if isinstance(value, dict) else None
+    return None
+
+
+_HASH_CACHE: Dict[str, Tuple[int, int, str]] = {}
+
+
+def _current_strategy_hash(strategy_id: str) -> Optional[str]:
+    path = STOCK_DIR / f"{strategy_id}.json"
+    if not path.is_file():
+        return None
+    stat = path.stat()
+    cached = _HASH_CACHE.get(strategy_id)
+    if cached and cached[0] == stat.st_mtime_ns and cached[1] == stat.st_size:
+        return cached[2]
+    raw = path.read_text(encoding="utf-8")[:16384]
+    marker = raw.find('"spec"')
+    brace = raw.find("{", marker) if marker >= 0 else -1
+    spec = _json_object_at(raw, brace) if brace >= 0 else None
+    if not spec:
+        return None
+    digest = rule_hash(spec)
+    _HASH_CACHE[strategy_id] = (stat.st_mtime_ns, stat.st_size, digest)
+    return digest
+
+
+def _reuse_annualized(metrics: Dict[str, Any]) -> Optional[float]:
+    """与详情页同一口径：卖出后立刻再用同一笔 10 万元折算的年化。"""
+    stored = metrics.get("annualized_reuse")
+    if isinstance(stored, (int, float)) and not isinstance(stored, bool):
+        return float(stored)
+    holding = metrics.get("avg_holding_sessions")
+    average = metrics.get("avg_net_return")
+    if holding in (None, "") or average is None:
+        return None
+    try:
+        holding_value = float(holding)
+        average_value = float(average)
+    except (TypeError, ValueError):
+        return None
+    if holding_value <= 0:
+        return None
+    return (1.0 + average_value) ** (252.0 / holding_value) - 1.0
+
+
+def _stock_card(strategy_id: str) -> Optional[Dict[str, Any]]:
+    path = STOCK_DIR / f"{strategy_id}.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    rules = data.get("rules") or {}
+    metrics = data.get("metrics") or {}
+    return {
+        "strategy_id": strategy_id,
+        "entry_rule": rules.get("buy"),
+        "exit_rule": rules.get("sell"),
+        "avg_net_return": metrics.get("avg_net_return"),
+        "win_rate": metrics.get("win_rate"),
+        "annualized_reuse": _reuse_annualized(metrics),
+    }
+
+
+def buyable_rows() -> Dict[str, Any]:
+    """当前已触发买入的股票策略和 ETF 冠军，按历史单笔平均净收益从高到低。"""
+    from .v14_engine import etf_champion_buy_state
+
+    stock_rows: List[Dict[str, Any]] = []
+    conn = _conn()
+    try:
+        _ensure_schema(conn)
+        grouped = conn.execute(
+            "SELECT strategy_id, strategy_hash, COUNT(*) FROM strategy_signals WHERE status = 'TRIGGERED' GROUP BY strategy_id, strategy_hash"
+        ).fetchall()
+    finally:
+        conn.close()
+    for strategy_id, digest, count in grouped:
+        strategy_id = str(strategy_id)
+        if not _strategy_id_ok(strategy_id) or int(count) <= 0:
+            continue
+        if _current_strategy_hash(strategy_id) != str(digest):
+            continue
+        card = _stock_card(strategy_id)
+        if not card:
+            continue
+        stock_rows.append({**card, "asset": "stock", "triggered": int(count)})
+    etf_state = etf_champion_buy_state()
+    etf_rows = [{**row, "asset": "etf", "triggered": 1} for row in etf_state.get("rows") or []]
+    rows = stock_rows + etf_rows
+    rows.sort(
+        key=lambda item: (
+            -float(item.get("avg_net_return") if item.get("avg_net_return") is not None else -999),
+            -int(item.get("triggered") or 0),
+            str(item.get("strategy_id") or ""),
+        )
+    )
+    return {"as_of": etf_state.get("as_of"), "rows": rows}
+
+
+def triggered_buy_counts(strategy_ids: Sequence[str]) -> Dict[str, int]:
+    """与策略详情「已触发」相同：当前规则版本下状态为 TRIGGERED 的股票数。"""
+    ids: List[str] = []
+    seen = set()
+    for raw in strategy_ids:
+        strategy_id = str(raw or "").strip()
+        if not _strategy_id_ok(strategy_id) or strategy_id in seen:
+            continue
+        seen.add(strategy_id)
+        ids.append(strategy_id)
+    counts = {strategy_id: 0 for strategy_id in ids}
+    if not ids:
+        return counts
+    hashes = {strategy_id: _current_strategy_hash(strategy_id) for strategy_id in ids}
+    conn = _conn()
+    try:
+        _ensure_schema(conn)
+        rows = conn.execute(
+            "SELECT strategy_id, strategy_hash, COUNT(*) FROM strategy_signals WHERE status = 'TRIGGERED' AND strategy_id IN ({}) GROUP BY strategy_id, strategy_hash".format(
+                ",".join("?" * len(ids))
+            ),
+            ids,
+        ).fetchall()
+    finally:
+        conn.close()
+    for strategy_id, digest, count in rows:
+        if hashes.get(str(strategy_id)) == str(digest):
+            counts[str(strategy_id)] = int(count)
+    return counts
 
 
 def _hit_counts(conn: sqlite3.Connection, strategy_id: str, strategy_hash: str) -> Dict[str, int]:

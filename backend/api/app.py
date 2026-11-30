@@ -381,6 +381,25 @@ def research_live_config_set(max_entry_gap_pct: Optional[float] = None) -> Dict[
     return set_max_entry_gap_pct(max_entry_gap_pct)
 
 
+@app.get("/api/research/lab/live/buyable")
+def research_live_buyable() -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.strategy_live import buyable_rows
+
+    return buyable_rows()
+
+
+@app.get("/api/research/lab/live/triggered")
+def research_live_triggered(ids: str = "") -> Dict[str, Any]:
+    _lab()
+    from research_lab.lab.strategy_live import triggered_buy_counts
+
+    wanted = [part.strip() for part in ids.split(",") if part.strip()]
+    if len(wanted) > 80:
+        raise HTTPException(status_code=400, detail="一次最多查询 80 套策略")
+    return {"counts": triggered_buy_counts(wanted)}
+
+
 @app.get("/api/research/lab/live/prescan")
 def research_live_prescan_status() -> Dict[str, Any]:
     _lab()

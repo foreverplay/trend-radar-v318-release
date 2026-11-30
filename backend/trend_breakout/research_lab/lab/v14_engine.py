@@ -13,13 +13,13 @@ import re
 import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
-from .daily_universe import RESULTS_DIR, _board, _feature_panel, _load_benchmark
+from .daily_universe import RESULTS_DIR, _board, _feature_panel, _load_benchmark, build_universe_frame
 from .market_store import ETF_NAMES, STORE_PATH
 from .optimizer_lite import (
     ASSUMPTIONS,
@@ -32,13 +32,11 @@ from .optimizer_lite import (
     _column,
     exit_text,
     _entry_columns,
-    _load_context,
     _num,
     _sell_fill,
     _write_json,
     blank_spec,
     frozen_reference,
-    prepare,
     rejection_reasons,
     summarize,
     trades_signaled_between,
@@ -72,10 +70,12 @@ ATOMS: List[Tuple[str, str]] = [(key, text) for key, text in ENTRY_TEXT.items()]
 ATOM_TEXT = dict(ATOMS)
 BASE_EXITS = ["hold_5", "hold_10", "hold_20", "hold_40", "hold_60", "hold_80", "ma20", "ma60", "atr_2", "trail_high_2", "profit_10", "trend_atr"]
 _STOCK_LOCK = threading.Lock()
-FULL_HISTORY_MODE = "full_history_5y"
+FULL_HISTORY_MODE = "full_history_10y"
+PRIOR_FULL_HISTORY_MODE = "full_history_5y"
+HISTORY_YEARS = 10
 LEGACY_TRAIN_VALIDATION = "legacy_train_validation"
 RESEARCH_CONTRACT = (
-    "最近五年完整历史行情；五年内全部符合条件的买入信号独立回测；"
+    "最近十年完整历史行情；十年内全部符合条件的买入信号独立回测；"
     "每笔 100000 元；不做训练/验证/测试切分；不做季度冻结验证；"
     "股票排除 ST、北交所；不使用历史指数成分股筛选；停牌按 0% 涨跌幅简化；"
     "全部 ETF 按 T+1；不自动下单。"
@@ -91,7 +91,7 @@ def normalize_conditions(conditions: Sequence[str]) -> List[str]:
 
 def _experiment_mode(record: Dict[str, Any]) -> str:
     mode = record.get("experiment_mode")
-    if mode in {FULL_HISTORY_MODE, LEGACY_TRAIN_VALIDATION}:
+    if mode in {FULL_HISTORY_MODE, PRIOR_FULL_HISTORY_MODE, LEGACY_TRAIN_VALIDATION}:
         return str(mode)
     origin = str(record.get("origin") or "")
     if origin.startswith("v2") or origin.startswith("factory"):
@@ -214,7 +214,10 @@ def _mask(book: Dict[str, Any], prepared: Dict[str, Any], conditions: Sequence[s
         elif name == "rs60_top30":
             mask = [left and book["rs60_rank"][i] is not None and book["rs60_rank"][i] <= 0.30 for i, left in enumerate(mask)]
         elif name == "index_ma60":
-            mask = [left and prepared["market_above_ma60"][i] for i, left in enumerate(mask)]
+            flags = book.get("market_above_ma60")
+            if not isinstance(flags, list):
+                flags = prepared.get("market_above_ma60") or []
+            mask = [left and i < len(flags) and bool(flags[i]) for i, left in enumerate(mask)]
         elif name == "grade_A":
             mask = [left and book["eligible"][i] for i, left in enumerate(mask)]
         elif name == "grade_aplus":
@@ -490,11 +493,210 @@ def audit_strategy(strategy_id: str = "Ld5f4b158b6da126a") -> Dict[str, Any]:
     }
 
 
+def _shift_years(day: str, years: int) -> str:
+    year, month, day_n = (int(part) for part in str(day)[:10].split("-"))
+    try:
+        return date(year - years, month, day_n).isoformat()
+    except ValueError:
+        return date(year - years, month, 28).isoformat()
+
+
+def _sample_symbols() -> List[str]:
+    from .daily_universe import UNIVERSE_DB
+
+    if not UNIVERSE_DB.is_file():
+        return []
+    conn = sqlite3.connect(f"file:{UNIVERSE_DB}?mode=ro", uri=True)
+    try:
+        return [str(row[0]) for row in conn.execute("SELECT DISTINCT symbol FROM historical_daily_universe ORDER BY symbol")]
+    finally:
+        conn.close()
+
+
+def _window_bounds(symbols: Sequence[str]) -> Tuple[str, str]:
+    conn = sqlite3.connect(f"file:{STORE_PATH}?mode=ro", uri=True)
+    try:
+        marks = ",".join("?" * len(symbols))
+        stock_end = conn.execute(
+            f"SELECT MAX(trade_date) FROM daily_bars_raw WHERE security_type = 'STOCK' AND symbol IN ({marks})",
+            tuple(symbols),
+        ).fetchone()[0]
+        index_end = conn.execute("SELECT MAX(trade_date) FROM index_bars").fetchone()[0]
+    finally:
+        conn.close()
+    if not stock_end or not index_end:
+        raise RuntimeError("行情库里没有足够的股票或指数日期")
+    end = min(str(stock_end)[:10], str(index_end)[:10])
+    return _shift_years(end, HISTORY_YEARS), end
+
+
 def _stock_prepared() -> Dict[str, Any]:
-    context = _load_context("2024-01-02", "2026-11-03")
-    if context.get("run_status") == "blocked":
-        raise RuntimeError(context.get("reason") or "股票池没有准备好")
-    return prepare(context)
+    symbols = _sample_symbols()
+    if not symbols:
+        raise RuntimeError("还没有核对过的股票样本，不能把研究区间扩到十年")
+    start, end = _window_bounds(symbols)
+    warmup = _shift_years(start, 2)
+    marks = ",".join("?" * len(symbols))
+    conn = sqlite3.connect(f"file:{STORE_PATH}?mode=ro", uri=True)
+    try:
+        bars = pd.read_sql_query(
+            f"""
+            SELECT symbol, trade_date, open, high, low, close, volume, amount
+            FROM daily_bars_raw
+            WHERE security_type = 'STOCK' AND trade_date >= ? AND trade_date <= ? AND symbol IN ({marks})
+            """,
+            conn,
+            params=(warmup, end, *symbols),
+        )
+        names = pd.read_sql_query(
+            f"SELECT symbol, name FROM symbol_meta WHERE security_type = 'STOCK' AND symbol IN ({marks})",
+            conn,
+            params=tuple(symbols),
+        )
+    finally:
+        conn.close()
+    if bars.empty:
+        raise RuntimeError("这批股票在十年区间里没有不复权日K")
+    benchmark, benchmark_name = _load_benchmark()
+    universe = build_universe_frame(bars, benchmark, start=start, end=end, names=names)
+    if universe.empty:
+        raise RuntimeError("十年区间没有算出股票池")
+    universe["trade_date"] = universe["trade_date"].astype(str).str.slice(0, 10)
+    universe["symbol"] = universe["symbol"].astype(str)
+    pool = universe.drop_duplicates(["symbol", "trade_date"]).set_index(["symbol", "trade_date"])
+    featured = _entry_columns(_feature_panel(bars, symbols))
+    featured["trade_date"] = featured["trade_date"].astype(str).str.slice(0, 10)
+    market_lookup: Dict[str, bool] = {}
+    if benchmark is not None and not getattr(benchmark, "empty", True):
+        from .daily_universe import _normalize_bars
+        from .features import add_indicators
+
+        featured_index = add_indicators(_normalize_bars(benchmark), None)
+        featured_index["trade_date"] = featured_index["trade_date"].astype(str).str.slice(0, 10)
+        for _, row in featured_index.iterrows():
+            close = _num(row.get("close"))
+            ma60 = _num(row.get("ma60"))
+            market_lookup[str(row["trade_date"])[:10]] = close is not None and ma60 is not None and close > ma60
+    books: Dict[str, Dict[str, Any]] = {}
+    for code, part in featured.groupby("symbol", sort=False):
+        part = part.drop_duplicates("trade_date").set_index("trade_date")
+        dates = [day for day in part.index if start <= str(day) <= end and _num(part.at[day, "close"]) is not None]
+        if len(dates) < 40:
+            continue
+        grade, score, rs20, rs60, rank, eligible, aplus = [], [], [], [], [], [], []
+        for day in dates:
+            key = (str(code), day)
+            if key not in pool.index:
+                grade.append(None)
+                score.append(None)
+                rs20.append(None)
+                rs60.append(None)
+                rank.append(None)
+                eligible.append(False)
+                aplus.append(False)
+                continue
+            row = pool.loc[key]
+            text = None if row.get("trend_grade") is None or pd.isna(row.get("trend_grade")) else str(row.get("trend_grade"))
+            grade.append(text)
+            score.append(_num(row.get("trend_score")))
+            rs20.append(_num(row.get("rs20")))
+            rs60.append(_num(row.get("rs60")))
+            rank.append(_num(row.get("rs60_rank")))
+            is_eligible = bool(row.get("is_eligible"))
+            eligible.append(is_eligible)
+            aplus.append(is_eligible and text == "A+")
+        book = {
+            "code": str(code),
+            "dates": dates,
+            "board": _board(str(code)),
+            "open": _column(part, dates, "open", "num"),
+            "high": _column(part, dates, "high", "num"),
+            "low": _column(part, dates, "low", "num"),
+            "close": _column(part, dates, "close", "num"),
+            "volume": _column(part, dates, "volume", "num"),
+            "prev_close": _column(part, dates, "prev_close", "num"),
+            "ma20": _column(part, dates, "ma20", "num"),
+            "ma60": _column(part, dates, "ma60", "num"),
+            "atr": _column(part, dates, "atr14", "num"),
+            "vol_ratio": _column(part, dates, "vol_ratio_20", "num"),
+            "days_listed": [int(part.at[day, "listed_days"]) if day in part.index else 0 for day in dates],
+            "grade": grade,
+            "score": score,
+            "rs20": rs20,
+            "rs60": rs60,
+            "rs60_rank": rank,
+            "eligible": eligible,
+            "aplus": aplus,
+            "market_above_ma60": [bool(market_lookup.get(day, False)) for day in dates],
+            "entries": {name: _column(part, dates, name, "bool") for name in ENTRY_TEXT if name != "B12"},
+        }
+        book["entries"]["B12"] = [
+            score[i] is not None and score[i] >= 80 and rs60[i] is not None and rs60[i] > 0 and rank[i] is not None and rank[i] <= 0.30
+            for i in range(len(dates))
+        ]
+        books[str(code)] = book
+    if not books:
+        raise RuntimeError("十年区间里没有足够长的个股行情")
+    return {
+        "dates": [],
+        "symbols": books,
+        "market_above_ma60": [],
+        "benchmark": benchmark_name,
+        "data_version": "raw_store_stock_10y",
+        "start": start,
+        "end": end,
+    }
+
+
+def replay_stock_library(limit: Optional[int] = None) -> Dict[str, Any]:
+    """用现有股票规则在十年区间重跑。同一规则只跑一次，已有结果则跳过。"""
+    prepared = _stock_prepared()
+    seen = set()
+    specs: List[Dict[str, Any]] = []
+    for path in sorted(STOCK_DIR.glob("V*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        spec = data.get("spec") or {}
+        if spec.get("asset") not in (None, "stock"):
+            continue
+        conditions = normalize_conditions(spec.get("conditions") or [])
+        exit_name = spec.get("exit")
+        if not conditions or not exit_name:
+            continue
+        key = (tuple(conditions), str(exit_name))
+        if key in seen:
+            continue
+        seen.add(key)
+        specs.append({"asset": "stock", "conditions": conditions, "exit": str(exit_name), "capital": CAPITAL})
+    if limit is not None:
+        specs = specs[: max(0, int(limit))]
+    print(
+        f"v14 replay10 start {prepared.get('start')} {prepared.get('end')} specs={len(specs)} symbols={len(prepared.get('symbols') or {})}",
+        flush=True,
+    )
+    added = 0
+    skipped = 0
+    for index, spec in enumerate(specs, start=1):
+        digest = _hash(spec, str(prepared.get("start")), str(prepared.get("end")), str(prepared.get("data_version")))
+        if (STOCK_DIR / f"{_sid(digest)}.json").is_file():
+            skipped += 1
+            continue
+        _write_record(STOCK_DIR, prepared, spec, "replay_10y")
+        added += 1
+        if index % 50 == 0 or index == len(specs):
+            print(f"v14 replay10 {index}/{len(specs)} added={added} skipped={skipped}", flush=True)
+    if added:
+        build_summary()
+    return {
+        "added": added,
+        "skipped": skipped,
+        "total": len(specs),
+        "start": prepared.get("start"),
+        "end": prepared.get("end"),
+        "symbols": len(prepared.get("symbols") or {}),
+    }
 
 
 def _etf_prepared(symbol: str) -> Dict[str, Any]:
@@ -1120,7 +1322,7 @@ def build_summary() -> Dict[str, Any]:
     boards = _boards(stock)
     dates = []
     if stock:
-        dates = [str(stock[0].get("start") or "2024-01-02"), str(stock[0].get("end") or "2026-11-03")]
+        dates = [str(stock[0].get("start") or ""), str(stock[0].get("end") or "")]
     usable = [item for item in stock if not _hanging_winners(item)]
     oos = frozen_reference(usable, dates) if usable else {"status": "NO_QUALIFIED_STRATEGY", "message": "暂无合格策略", "note": "股票大规模搜索还没有完成。"}
     fast_records = [item for item in stock if _is_fast(item)]
@@ -1435,6 +1637,183 @@ def _lite(strategy_id: str) -> Dict[str, Any]:
     return data
 
 
+def _bar_on(value: Any) -> bool:
+    if value is None:
+        return False
+    try:
+        if pd.isna(value):
+            return False
+    except TypeError:
+        return bool(value)
+    return bool(value)
+
+
+def _etf_conditions_met(bar: Dict[str, Any], conditions: Sequence[str], index_on: bool) -> bool:
+    """与 ETF 回测同一套条件：最新一根 K 线是否全部满足买入条件。"""
+    for name in conditions:
+        if name in ENTRY_TEXT:
+            if not _bar_on(bar.get(name)):
+                return False
+        elif name == "vol_1_2":
+            value = _num(bar.get("vol_ratio_20"))
+            if value is None or value < 1.2:
+                return False
+        elif name == "vol_1_5":
+            value = _num(bar.get("vol_ratio_20"))
+            if value is None or value < 1.5:
+                return False
+        elif name in {"rs60_positive", "rs20_positive", "rs60_top30", "grade_aplus"}:
+            return False
+        elif name == "grade_A":
+            continue
+        elif name == "index_ma60":
+            if not index_on:
+                return False
+    return True
+
+
+def _index_above_ma60() -> Dict[str, bool]:
+    benchmark, _name = _load_benchmark()
+    lookup: Dict[str, bool] = {}
+    if benchmark is None or getattr(benchmark, "empty", True):
+        return lookup
+    from .features import add_indicators
+    from .daily_universe import _normalize_bars
+
+    featured = add_indicators(_normalize_bars(benchmark), None)
+    featured["trade_date"] = featured["trade_date"].astype(str).str.slice(0, 10)
+    for _, row in featured.iterrows():
+        close = _num(row.get("close"))
+        ma60 = _num(row.get("ma60"))
+        lookup[str(row["trade_date"])] = close is not None and ma60 is not None and close > ma60
+    return lookup
+
+
+def _etf_champion_conditions(symbol: str, strategy_id: str) -> List[str]:
+    path = ETF_DIR / str(symbol) / f"{strategy_id}.json"
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+    return [str(name) for name in ((data.get("spec") or {}).get("conditions") or [])]
+
+
+_ETF_BUY_CACHE: Dict[str, Any] = {"key": None, "payload": None}
+_ETF_BUY_LOCK = threading.Lock()
+
+
+def _etf_annualized_missing(rows: List[Dict[str, Any]]) -> bool:
+    return any("annualized_reuse" not in row for row in rows)
+
+
+def _fill_etf_annualized(rows: List[Dict[str, Any]]) -> None:
+    summary = _read(V14_DIR / "etf_summary.json")
+    lookup: Dict[Tuple[str, str], Any] = {}
+    for item in summary.get("rows") or []:
+        champ = item.get("champion") or {}
+        strategy_id = str(champ.get("strategy_id") or "")
+        symbol = str(item.get("symbol") or "")
+        if strategy_id:
+            lookup[(strategy_id, symbol)] = champ.get("annualized_reuse")
+    for row in rows:
+        row["annualized_reuse"] = lookup.get((str(row.get("strategy_id") or ""), str(row.get("symbol") or "")))
+
+
+def etf_champion_buy_state() -> Dict[str, Any]:
+    summary_path = V14_DIR / "etf_summary.json"
+    store_mtime = STORE_PATH.stat().st_mtime_ns if STORE_PATH.is_file() else 0
+    summary_mtime = summary_path.stat().st_mtime_ns if summary_path.is_file() else 0
+    key = (store_mtime, summary_mtime)
+    with _ETF_BUY_LOCK:
+        if _ETF_BUY_CACHE.get("key") == key and isinstance(_ETF_BUY_CACHE.get("payload"), dict):
+            return _ETF_BUY_CACHE["payload"]
+        disk = V14_DIR / "etf_buy_flags.json"
+        cached = _read(disk)
+        if cached.get("store_mtime") == store_mtime and cached.get("summary_mtime") == summary_mtime and isinstance(cached.get("rows"), list):
+            payload = {"as_of": cached.get("as_of"), "rows": cached["rows"]}
+            if _etf_annualized_missing(payload["rows"]):
+                _fill_etf_annualized(payload["rows"])
+                _write_json(disk, {"store_mtime": store_mtime, "summary_mtime": summary_mtime, **payload})
+            _ETF_BUY_CACHE["key"] = key
+            _ETF_BUY_CACHE["payload"] = payload
+            return payload
+        payload = _compute_etf_champion_buys()
+        _write_json(disk, {"store_mtime": store_mtime, "summary_mtime": summary_mtime, **payload})
+        _ETF_BUY_CACHE["key"] = key
+        _ETF_BUY_CACHE["payload"] = payload
+        return payload
+
+
+def _compute_etf_champion_buys() -> Dict[str, Any]:
+    summary = _read(V14_DIR / "etf_summary.json")
+    champions = []
+    for row in summary.get("rows") or []:
+        champ = row.get("champion") or {}
+        strategy_id = str(champ.get("strategy_id") or "")
+        symbol = str(row.get("symbol") or "")
+        if not row.get("present") or not strategy_id or not symbol:
+            continue
+        champions.append((row, champ, symbol, strategy_id))
+    if not champions or not STORE_PATH.is_file():
+        return {"as_of": None, "rows": []}
+    symbols = sorted({symbol for _row, _champ, symbol, _strategy_id in champions})
+    conn = sqlite3.connect(f"file:{STORE_PATH}?mode=ro", uri=True)
+    try:
+        frame = pd.read_sql_query(
+            """
+            SELECT symbol, trade_date, open, high, low, close, volume, amount FROM (
+                SELECT symbol, trade_date, open, high, low, close, volume, amount,
+                       ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY trade_date DESC) AS rn
+                FROM daily_bars_raw
+                WHERE security_type = 'ETF' AND symbol IN ({})
+            ) WHERE rn <= 280
+            """.format(",".join("?" * len(symbols))),
+            conn,
+            params=symbols,
+        )
+    finally:
+        conn.close()
+    if frame.empty:
+        return {"as_of": None, "rows": []}
+    featured = _entry_columns(_feature_panel(frame, symbols))
+    if featured.empty:
+        return {"as_of": None, "rows": []}
+    featured["trade_date"] = featured["trade_date"].astype(str).str.slice(0, 10)
+    featured["symbol"] = featured["symbol"].astype(str)
+    last = featured.sort_values("trade_date").groupby("symbol", sort=False).tail(1)
+    bars = {str(row["symbol"]): row.to_dict() for _, row in last.iterrows()}
+    index_on = _index_above_ma60()
+    triggered = []
+    as_of = None
+    for row, champ, symbol, strategy_id in champions:
+        bar = bars.get(symbol)
+        if not bar:
+            continue
+        trade_date = str(bar.get("trade_date") or "")
+        if trade_date and (as_of is None or trade_date > as_of):
+            as_of = trade_date
+        conditions = _etf_champion_conditions(symbol, strategy_id)
+        if not conditions or not _etf_conditions_met(bar, conditions, bool(index_on.get(trade_date))):
+            continue
+        triggered.append(
+            {
+                "strategy_id": strategy_id,
+                "symbol": symbol,
+                "name": row.get("name") or symbol,
+                "entry_rule": champ.get("entry_rule"),
+                "exit_rule": champ.get("exit_rule"),
+                "avg_net_return": champ.get("avg_net_return"),
+                "win_rate": champ.get("win_rate"),
+                "annualized_reuse": champ.get("annualized_reuse"),
+                "triggered": 1,
+                "trade_date": trade_date,
+            }
+        )
+    return {"as_of": as_of, "rows": triggered}
+
+
 def etf_show(symbol: str) -> Dict[str, Any]:
     payload = _read(V14_DIR / "etf_summary.json")
     row = next((item for item in payload.get("rows") or [] if item.get("symbol") == symbol), None)
@@ -1521,7 +1900,7 @@ def knowledge_payload() -> Dict[str, Any]:
             "unique_condition_sets": len({tuple(row.get("conditions") or []) for row in catalog}),
             "note": "相同买入条件在生成时会去掉冗余成交量阈值（例如同时有 1.2 倍和 1.5 倍时只保留 1.5 倍）。",
         },
-        "lineage": "V 编号为 full_history_5y 独立交易；L 编号来自 legacy optimizer，不参与主榜。",
+        "lineage": "V 编号为 full_history_10y 独立交易；更早的 full_history_5y 与 L 编号不参与主榜。",
         "reverse_method": reverse.get("method"),
     }
 
@@ -1610,7 +1989,7 @@ def archive_legacy_payload() -> Dict[str, Any]:
     return {
         "present": True,
         "experiment_mode": LEGACY_TRAIN_VALIDATION,
-        "message": "以下为历史研究模式归档，不参与 full_history_5y 主榜。",
+        "message": "以下为历史研究模式归档，不参与 full_history_10y 主榜。",
         "v2_factory": factory_report(),
         "optimizer_lite": lite_summary(),
         "walk_forward": walk_forward_report(),

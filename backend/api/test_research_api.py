@@ -114,7 +114,7 @@ def test_lab_overview_endpoint(client):
     overview = client.get("/api/research/lab/overview")
     assert overview.status_code == 200
     body = overview.json()
-    assert body.get("research_mode") == "full_history_5y"
+    assert body.get("research_mode") == "full_history_10y"
 
 
 def test_normalize_conditions_dedup_volume_atoms():
@@ -149,6 +149,90 @@ def test_percent_rank_puts_strongest_first():
 
     ranks = _percent_rank([("a", 3.0), ("b", 1.0), ("c", 2.0)])
     assert ranks["a"] < ranks["c"] < ranks["b"]
+
+
+def test_triggered_buy_counts_only_current_hash(tmp_path, monkeypatch):
+    from research_lab.lab import strategy_live
+
+    db = tmp_path / "live" / "strategy_live.sqlite"
+    monkeypatch.setattr(strategy_live, "_live_db_path", lambda: db)
+    hashes = {"Vaaaaaaaaaaaaaaaa": "current", "Vbbbbbbbbbbbbbbbb": "current-b"}
+    monkeypatch.setattr(strategy_live, "_current_strategy_hash", lambda strategy_id: hashes.get(strategy_id))
+    conn = strategy_live._conn()
+    try:
+        strategy_live._ensure_schema(conn)
+        conn.executemany(
+            """
+            INSERT INTO strategy_signals(
+                signal_id, strategy_id, strategy_hash, symbol, signal_date, status, simulation, updated_at
+            ) VALUES (?,?,?,?,?,?,1,'t')
+            """,
+            [
+                ("1", "Vaaaaaaaaaaaaaaaa", "current", "600000", "2026-11-01", "TRIGGERED"),
+                ("2", "Vaaaaaaaaaaaaaaaa", "current", "600001", "2026-11-01", "TRIGGERED"),
+                ("3", "Vaaaaaaaaaaaaaaaa", "current", "600002", "2026-11-02", "BUY_PENDING"),
+                ("4", "Vaaaaaaaaaaaaaaaa", "stale", "600003", "2026-11-01", "TRIGGERED"),
+                ("5", "Vbbbbbbbbbbbbbbbb", "current-b", "600004", "2026-11-01", "TRIGGERED"),
+            ],
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    assert strategy_live.triggered_buy_counts(
+        ["Vaaaaaaaaaaaaaaaa", "Vbbbbbbbbbbbbbbbb", "Vcccccccccccccccc", "nope"]
+    ) == {
+        "Vaaaaaaaaaaaaaaaa": 2,
+        "Vbbbbbbbbbbbbbbbb": 1,
+        "Vcccccccccccccccc": 0,
+    }
+
+
+def test_reuse_annualized_matches_hold_formula():
+    from research_lab.lab.strategy_live import _reuse_annualized
+
+    assert _reuse_annualized({"avg_net_return": 0.012, "avg_holding_sessions": 5}) == pytest.approx((1.012) ** (252 / 5) - 1)
+    assert _reuse_annualized({"annualized_reuse": 0.2, "avg_net_return": 0.01, "avg_holding_sessions": 5}) == 0.2
+    assert _reuse_annualized({}) is None
+
+
+def test_current_strategy_hash_reads_spec_head(tmp_path, monkeypatch):
+    from research_lab.lab import strategy_live
+
+    folder = tmp_path / "strategies"
+    folder.mkdir()
+    monkeypatch.setattr(strategy_live, "STOCK_DIR", folder)
+    strategy_live._HASH_CACHE.clear()
+    strategy_id = "V0123456789abcdef"
+    spec = {"conditions": ["vol_1_5", "B01"], "exit": "hold_80"}
+    (folder / f"{strategy_id}.json").write_text(json.dumps({"strategy_id": strategy_id, "spec": spec, "trades": []}), encoding="utf-8")
+    assert strategy_live._current_strategy_hash(strategy_id) == strategy_live.rule_hash(spec)
+
+
+def test_etf_conditions_met_matches_latest_bar():
+    from research_lab.lab.v14_engine import _etf_conditions_met
+
+    assert _etf_conditions_met({"B04": True}, ["B04"], False) is True
+    assert _etf_conditions_met({"B04": False}, ["B04"], False) is False
+    assert _etf_conditions_met({"B04": True, "vol_ratio_20": 1.6}, ["B04", "vol_1_5"], False) is True
+    assert _etf_conditions_met({"B04": True, "vol_ratio_20": 1.1}, ["B04", "vol_1_5"], False) is False
+    assert _etf_conditions_met({"B04": True}, ["B04", "grade_aplus"], False) is False
+    assert _etf_conditions_met({"B04": True}, ["B04", "index_ma60"], False) is False
+    assert _etf_conditions_met({"B04": True}, ["B04", "index_ma60"], True) is True
+
+
+def test_triggered_endpoint_and_leaderboard_mark(client):
+    page = client.get("/research")
+    assert page.status_code == 200
+    assert "已触发买入" in page.text
+    assert "已触发买入条件的股票数量" in page.text
+    assert "当前可买入" in page.text
+    assert ">年化<" in page.text
+    assert "listReady" in page.text
+    assert "etf-buy" in page.text
+    assert "champ.annualized_reuse" in page.text
+    too_many = ",".join(f"V{index:016x}" for index in range(81))
+    denied = client.get("/api/research/lab/live/triggered", params={"ids": too_many})
+    assert denied.status_code == 400
 
 
 def test_prescan_status_endpoint_does_not_scan(client):
